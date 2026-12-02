@@ -48,6 +48,16 @@ public sealed class ArmBearerTokenHandler : DelegatingHandler
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // The ARM token goes to the ARM endpoint of this cloud only. Request URLs are built
+        // from data (scope ids from eligibilities and scope favourites, nextLink from a
+        // response); an absolute URL there would make HttpClient ignore BaseAddress and
+        // the handler would hand the bearer token to whatever host it names.
+        if (!IsResourceManagerEndpoint(request.RequestUri, _cloud))
+        {
+            throw new InvalidOperationException(
+                $"Refused to send an Azure Resource Manager token to {request.RequestUri?.GetLeftPart(UriPartial.Authority) ?? "(no URI)"}.");
+        }
+
         request.Options.TryGetValue(ClaimsOption, out var claims);
 
         // No WAM prompt for a background read. Every refresh touches this handler for
@@ -75,5 +85,15 @@ public sealed class ArmBearerTokenHandler : DelegatingHandler
 
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", result.AccessToken);
         return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>True for an absolute https URI on the default port of <paramref name="cloud"/>'s ARM host.</summary>
+    private static bool IsResourceManagerEndpoint(Uri? uri, EntraCloud cloud)
+    {
+        var arm = new Uri(EntraCloudInfo.ResourceManagerBaseUrl(cloud));
+        return uri is { IsAbsoluteUri: true }
+            && uri.Scheme == Uri.UriSchemeHttps
+            && uri.IsDefaultPort
+            && string.Equals(uri.Host, arm.Host, StringComparison.OrdinalIgnoreCase);
     }
 }
