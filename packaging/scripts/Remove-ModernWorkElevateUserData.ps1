@@ -89,8 +89,18 @@ Get-ChildItem $profileList | ForEach-Object {
             Write-Warning "Übersprungen (Reparse Point): $dir"
         }
         elseif ($PSCmdlet.ShouldProcess($dir, 'Löschen')) {
-            Remove-Item -LiteralPath $dir -Recurse -Force
-            Write-Output "Gelöscht: $dir"
+            # Nicht Remove-Item -Recurse: Windows PowerShell 5.1 steigt dabei in Junctions/
+            # Symlinks INNERHALB des Ordners ab. Der Ordner gehört dem Benutzer, dieser Modus
+            # läuft als SYSTEM – eine Junction im Datenordner würde sonst beliebige Ordner
+            # löschen lassen. Directory.Delete(recursive) entfernt Reparse Points nur als
+            # Verknüpfung und folgt ihnen nicht.
+            try {
+                [System.IO.Directory]::Delete($item.FullName, $true)
+                Write-Output "Gelöscht: $dir"
+            }
+            catch {
+                Write-Warning "Nicht gelöscht: $dir ($($_.Exception.Message))"
+            }
         }
     }
 

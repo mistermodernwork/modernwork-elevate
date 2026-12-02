@@ -71,6 +71,27 @@ public sealed class ArmBearerTokenHandlerTests
         Assert.Empty(inner.Requests);
     }
 
+    [Theory]
+    [InlineData("https://attacker.example/subscriptions/s/providers/x")]
+    [InlineData("http://management.azure.com/subscriptions/s/providers/x")]
+    [InlineData("https://management.azure.com:8443/subscriptions/s/providers/x")]
+    [InlineData("https://management.azure.com.attacker.example/x")]
+    [InlineData("https://management.chinacloudapi.cn/subscriptions/s/providers/x")]
+    public async Task SendAsync_ToAnotherHost_NeverAcquiresOrSendsTheToken(string url)
+    {
+        // A scope id or nextLink that is an absolute URL overrides the client's BaseAddress;
+        // the ARM token must not follow it anywhere but this cloud's ARM endpoint.
+        var authService = new Mock<IAuthService>(MockBehavior.Strict);
+        var inner = new FakeHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.OK));
+        using var invoker = CreateInvoker(authService.Object, inner);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, url),
+            CancellationToken.None));
+
+        Assert.Empty(inner.Requests);
+    }
+
     private static HttpMessageInvoker CreateInvoker(IAuthService authService, HttpMessageHandler inner)
     {
         var handler = new ArmBearerTokenHandler(authService, Scopes, AccountId, TenantId, Cloud)
