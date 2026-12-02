@@ -90,18 +90,13 @@ public sealed partial class PendingApprovalItemViewModel : ObservableObject
                 ? at.ToString("t", CultureInfo.CurrentCulture)
                 : at.ToString("g", CultureInfo.CurrentCulture);
             return Request.RequestedDuration is { } duration && duration > TimeSpan.Zero
-                ? $"Requested {when} · {FormatDuration(duration)}"
+                ? $"Requested {when} · {DurationLabel.Format(duration)}"
                 : $"Requested {when}";
         }
     }
 
     /// <summary>What a screen reader announces for the row.</summary>
     public string AccessibleName => $"{DisplayName}, waiting for approval. {RequestedLine}.";
-
-    private static string FormatDuration(TimeSpan duration)
-        => duration.TotalHours >= 1
-            ? duration.Minutes == 0 ? $"{(int)duration.TotalHours}h" : $"{(int)duration.TotalHours}h {duration.Minutes}m"
-            : $"{duration.Minutes}m";
 
     partial void OnTenantNameChanged(string? value) => OnPropertyChanged(nameof(TenantLine));
 

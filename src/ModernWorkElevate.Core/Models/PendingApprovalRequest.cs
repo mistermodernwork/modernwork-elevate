@@ -16,6 +16,10 @@ namespace ModernWorkElevate.Core.Models;
 /// <param name="RequestedAt">When the request was created, if the service says.</param>
 /// <param name="RequestedDuration">The activation length asked for, if the service says.</param>
 /// <param name="ScopeLabel">Human-readable scope, as on <see cref="ActiveAssignment"/>. Display only.</param>
+/// <param name="ApprovalId">
+/// The approval the decision will be recorded on — how the notification learns who
+/// approved. <c>null</c> when the service did not say.
+/// </param>
 public sealed record PendingApprovalRequest(
     PimResourceKind Kind,
     string DisplayName,
@@ -24,4 +28,5 @@ public sealed record PendingApprovalRequest(
     string RequestId,
     DateTimeOffset? RequestedAt,
     TimeSpan? RequestedDuration,
-    string? ScopeLabel = null);
+    string? ScopeLabel = null,
+    string? ApprovalId = null);

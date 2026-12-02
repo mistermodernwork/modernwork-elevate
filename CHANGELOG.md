@@ -3,6 +3,24 @@
 All notable changes to ModernWork Elevate. Versions follow [semantic versioning](https://semver.org). Each
 entry also ships inside the app as its "what's new" text (`packaging/release-notes/<version>.md`).
 
+## 1.5.0
+
+- **Approve requests in the app.** Approvers get a **Requests to approve** section at the top of the
+  panel: other people's activation requests that wait for them — directory roles, PIM for Groups
+  and Azure resource roles, in every connected tenant — with requester, reason, ticket, scope and
+  duration. Type a reason and click **Approve** or **Deny**; the decision is recorded in PIM as in
+  the portal. A request another approver answered first is reported as such. New requests are
+  announced once with a notification. Extend and renew requests stay in the portal (Microsoft
+  offers no API for them). No new permission; directory-role decisions use Graph's beta
+  `roleAssignmentApprovals`, Azure ones ARM's `2021-01-01-preview` approvals API.
+- **Approved by whom, active right away.** When your own request is approved, the app renews the
+  account's tokens silently before it tells you, so a directory role or PIM group is already in the
+  token, and the notification names the approver where the tenant lets the requester read it.
+- Maintenance: the ARM bearer token is only attached to https requests for the cloud's ARM host;
+  CI and release actions are pinned to commit SHAs; a failing scheduled update check can no longer
+  end the app; `Remove-ModernWorkElevateUserData.ps1 -AllProfiles` does not follow junctions;
+  System.Drawing.Common 11, Serilog.Sinks.File 7, StyleCop.Analyzers 1.3.180.
+
 ## 1.4.2
 
 - Logs no longer contain sign-in names (UPN) or mail addresses from Graph, Azure Resource Manager or

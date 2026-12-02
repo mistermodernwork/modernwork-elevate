@@ -195,35 +195,45 @@ public sealed class MsalAuthService : IAuthService, IDisposable
         await _authLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            // Route to the PCA matching how this account was enrolled. A
-            // device-code account's refresh token lives in the broker-less PCA's
-            // cache; renewing it via the broker PCA would miss the token and, on
-            // interactive fallback, reintroduce the federated-SSO wrong-account
-            // bug the device-code path exists to avoid.
-            var enrollment = await _accountStore.GetByIdAsync(objectId, tenantId, ct).ConfigureAwait(false);
-            var authMethod = enrollment?.AuthMethod ?? AuthMethod.Broker;
-            if (authMethod == AuthMethod.DeviceCode)
-            {
-                // An enrollment from before the policy was withdrawn must stop working too.
-                RequireDeviceCodeAllowed();
-            }
-
-            var clientId = RequireClientId(cloud, tenantId);
-            var pca = authMethod == AuthMethod.DeviceCode
-                ? await EnsureDeviceCodePcaAsync(clientId, cloud, ct).ConfigureAwait(false)
-                : await EnsurePcaAsync(clientId, cloud, ct).ConfigureAwait(false);
-            var account = await FindAccountAsync(pca, authMethod, clientId, cloud, objectId).ConfigureAwait(false);
-
-            if (account is null)
-            {
-                throw new MsalUiRequiredException(
-                    MsalError.UserNullError,
-                    $"No MSAL account for oid '{objectId}' in cloud '{cloud}' under client id '{clientId}'. The account must be re-enrolled.");
-            }
-
+            var (pca, account, authMethod) = await ResolveEnrollmentAsync(objectId, tenantId, cloud, ct).ConfigureAwait(false);
             return authMethod == AuthMethod.DeviceCode
                 ? await AcquireForDeviceCodeAccountAsync(pca, account, tenantId, scopes, ct).ConfigureAwait(false)
                 : await AcquireForAccountAsync(pca, account, tenantId, scopes, claimsChallenge, silentOnly, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _authLock.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task RefreshTokenAsync(
+        string objectId,
+        string tenantId,
+        EntraCloud cloud,
+        string[] scopes,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(objectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        ArgumentNullException.ThrowIfNull(scopes);
+
+        await _authLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var (pca, account, _) = await ResolveEnrollmentAsync(objectId, tenantId, cloud, ct).ConfigureAwait(false);
+
+            // Silent only, by design: this runs after a background notice, and a renewal
+            // that needs the user simply waits for the next token request that may ask.
+            var result = await pca.AcquireTokenSilent(scopes, account)
+                .WithTenantId(tenantId)
+                .WithForceRefresh(true)
+                .ExecuteAsync(ct)
+                .ConfigureAwait(false);
+            _logger.LogDebug(
+                "Token renewed from Entra for tenant {TenantId} via {TokenSource}",
+                tenantId,
+                result.AuthenticationResultMetadata.TokenSource);
         }
         finally
         {
@@ -471,6 +481,40 @@ public sealed class MsalAuthService : IAuthService, IDisposable
             AddedAt: DateTimeOffset.UtcNow,
             Cloud: cloud,
             AuthMethod: authMethod);
+    }
+
+    /// <summary>
+    /// The PCA and MSAL account an enrollment renews its tokens through. Must be called
+    /// with <c>_authLock</c> held.
+    /// </summary>
+    private async Task<(IPublicClientApplication Pca, IAccount Account, AuthMethod AuthMethod)> ResolveEnrollmentAsync(
+        string objectId,
+        string tenantId,
+        EntraCloud cloud,
+        CancellationToken ct)
+    {
+        // Route to the PCA matching how this account was enrolled. A
+        // device-code account's refresh token lives in the broker-less PCA's
+        // cache; renewing it via the broker PCA would miss the token and, on
+        // interactive fallback, reintroduce the federated-SSO wrong-account
+        // bug the device-code path exists to avoid.
+        var enrollment = await _accountStore.GetByIdAsync(objectId, tenantId, ct).ConfigureAwait(false);
+        var authMethod = enrollment?.AuthMethod ?? AuthMethod.Broker;
+        if (authMethod == AuthMethod.DeviceCode)
+        {
+            // An enrollment from before the policy was withdrawn must stop working too.
+            RequireDeviceCodeAllowed();
+        }
+
+        var clientId = RequireClientId(cloud, tenantId);
+        var pca = authMethod == AuthMethod.DeviceCode
+            ? await EnsureDeviceCodePcaAsync(clientId, cloud, ct).ConfigureAwait(false)
+            : await EnsurePcaAsync(clientId, cloud, ct).ConfigureAwait(false);
+        var account = await FindAccountAsync(pca, authMethod, clientId, cloud, objectId).ConfigureAwait(false)
+            ?? throw new MsalUiRequiredException(
+                MsalError.UserNullError,
+                $"No MSAL account for oid '{objectId}' in cloud '{cloud}' under client id '{clientId}'. The account must be re-enrolled.");
+        return (pca, account, authMethod);
     }
 
     private async Task<AuthenticationResult> AcquireForDeviceCodeAccountAsync(

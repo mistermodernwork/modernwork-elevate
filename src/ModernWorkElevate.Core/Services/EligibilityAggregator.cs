@@ -39,6 +39,10 @@ public sealed class EligibilityAggregator : IEligibilityAggregator
     // on screen. In-memory only — a restart tries again.
     private static readonly TimeSpan AzureBackoff = TimeSpan.FromHours(1);
 
+    // The approver's name only decorates a notification; it must not hold the
+    // notification back for long.
+    private static readonly TimeSpan ReviewerLookupTimeout = TimeSpan.FromSeconds(10);
+
     private readonly IAccountScopedServices _accountServices;
     private readonly ModernWorkElevateOptions _options;
     private readonly ILogger<EligibilityAggregator> _logger;
@@ -212,6 +216,91 @@ public sealed class EligibilityAggregator : IEligibilityAggregator
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<SignedInAccount, ApprovalReviewFetchResult>> GetAggregatedRequestsToReviewAsync(
+        IEnumerable<SignedInAccount> accounts, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+
+        var snapshot = accounts.ToList();
+        var results = await Task.WhenAll(snapshot.Select(account => FetchRequestsToReviewAsync(account, ct)))
+            .ConfigureAwait(false);
+
+        var dict = new Dictionary<SignedInAccount, ApprovalReviewFetchResult>();
+        for (var i = 0; i < snapshot.Count; i++)
+        {
+            dict[snapshot[i]] = results[i];
+        }
+
+        return dict;
+    }
+
+    /// <inheritdoc />
+    public async Task<ApprovalReviewResult> ReviewAsync(
+        SignedInAccount account,
+        ApprovalReviewRequest request,
+        ApprovalDecision decision,
+        string justification,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(request);
+
+        try
+        {
+            var bundle = _accountServices.GetServicesFor(account);
+
+            // A click on Approve or Deny: a sign-in or step-up window is what the user expects here.
+            using var prompts = InteractiveAuthScope.Allow();
+            return await (request.Kind switch
+            {
+                PimResourceKind.DirectoryRole => bundle.RoleService.ReviewAsync(request, decision, justification, ct),
+                PimResourceKind.AzureResourceRole => bundle.AzureResourceService.ReviewAsync(request, decision, justification, ct),
+                _ => bundle.GroupService.ReviewAsync(request, decision, justification, ct),
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not ArgumentException)
+        {
+            _logger.LogWarning(
+                LogRedaction.ForLog(ex),
+                "Approval decision for request {RequestId} failed for account oid {ObjectId} tenant {TenantId}",
+                request.RequestId,
+                account.ObjectId,
+                account.TenantId);
+            return ApprovalReviewResult.Failed(
+                PimErrorMapper.MapException(ex, _options.HostingFor(account.Cloud, account.TenantId)));
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> GetReviewerNameAsync(
+        SignedInAccount account, PimResourceKind kind, string approvalId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (string.IsNullOrWhiteSpace(approvalId))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(ReviewerLookupTimeout);
+            var bundle = _accountServices.GetServicesFor(account);
+            return await (kind switch
+            {
+                PimResourceKind.DirectoryRole => bundle.RoleService.GetReviewerNameAsync(approvalId, cts.Token),
+                PimResourceKind.AzureResourceRole => bundle.AzureResourceService.GetReviewerNameAsync(approvalId, cts.Token),
+                _ => bundle.GroupService.GetReviewerNameAsync(approvalId, cts.Token),
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _logger.LogDebug("Reviewer lookup failed for approval {ApprovalId}: {Reason}", approvalId, ex.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<ActivationResult> ActivateAsync(
         SignedInAccount account, ActivationRequest request, CancellationToken ct = default)
     {
@@ -374,6 +463,84 @@ public sealed class EligibilityAggregator : IEligibilityAggregator
 
         PendingApprovalRequest[] all = [.. roles.Items, .. groups.Items, .. azure.Items];
         return new PendingApprovalFetchResult(all, loadError, unread);
+    }
+
+    /// <summary>
+    /// One account's requests to review across the three surfaces, each read on its own:
+    /// a surface that fails is named in <see cref="ApprovalReviewFetchResult.UnreadKinds"/>
+    /// so the caller keeps what it showed before.
+    /// </summary>
+    private async Task<ApprovalReviewFetchResult> FetchRequestsToReviewAsync(SignedInAccount account, CancellationToken ct)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(PerAccountTimeout);
+            var bundle = _accountServices.GetServicesFor(account);
+
+            var rolesTask = ReadReviewSurfaceAsync(account, "Directory role", bundle.RoleService.GetRequestsToReviewAsync, cts.Token);
+            var groupsTask = ReadReviewSurfaceAsync(account, "Group", bundle.GroupService.GetRequestsToReviewAsync, cts.Token);
+            var azureTask = FetchAzureSafeAsync<ApprovalReviewRequest>(account, bundle.AzureResourceService.GetRequestsToReviewAsync, cts.Token);
+            await Task.WhenAll(rolesTask, groupsTask, azureTask).ConfigureAwait(false);
+
+            var roles = await rolesTask.ConfigureAwait(false);
+            var groups = await groupsTask.ConfigureAwait(false);
+            var azure = await azureTask.ConfigureAwait(false);
+
+            var unread = new HashSet<PimResourceKind>();
+            if (roles is null)
+            {
+                unread.Add(PimResourceKind.DirectoryRole);
+            }
+
+            if (groups is null)
+            {
+                unread.Add(PimResourceKind.GroupMembership);
+                unread.Add(PimResourceKind.GroupOwnership);
+            }
+
+            if (azure.LoadError is not null)
+            {
+                unread.Add(PimResourceKind.AzureResourceRole);
+            }
+
+            ApprovalReviewRequest[] all = [.. roles ?? [], .. groups ?? [], .. azure.Items];
+            return new ApprovalReviewFetchResult(all, unread);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(
+                LogRedaction.ForLog(ex),
+                "Requests-to-review fetch failed for account oid {ObjectId} tenant {TenantId}",
+                account.ObjectId,
+                account.TenantId);
+            return new ApprovalReviewFetchResult([], Enum.GetValues<PimResourceKind>().ToHashSet());
+        }
+    }
+
+    /// <summary>One Graph surface's requests to review, or <c>null</c> when it could not be read.</summary>
+    private async Task<IReadOnlyList<ApprovalReviewRequest>?> ReadReviewSurfaceAsync(
+        SignedInAccount account,
+        string surface,
+        Func<CancellationToken, Task<IReadOnlyList<ApprovalReviewRequest>>> read,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await read(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // Debug, not Warning: most users approve nothing, and a tenant that refuses the
+            // approver query would otherwise write a warning every minute.
+            _logger.LogDebug(
+                "{Surface} requests-to-review fetch failed for account oid {ObjectId} tenant {TenantId}: {Reason}",
+                surface,
+                account.ObjectId,
+                account.TenantId,
+                ex.GetType().Name);
+            return null;
+        }
     }
 
     /// <summary>One Graph surface's pending requests, or its failure as a value.</summary>

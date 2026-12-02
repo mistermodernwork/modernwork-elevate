@@ -47,4 +47,29 @@ public interface IPimAzureResourceService
     /// <paramref name="scopeId"/>. Uncached — <see cref="IPolicyService"/> owns the cache.
     /// </summary>
     Task<ActivationPolicy> GetPolicyAsync(string scopeId, string roleDefinitionId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lists other people's Azure-role activation requests that wait for the signed-in
+    /// user's approval. Only self-activations: extend and renew requests cannot be
+    /// answered through the API.
+    /// </summary>
+    Task<IReadOnlyList<ApprovalReviewRequest>> GetRequestsToReviewAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Records the signed-in user's <paramref name="decision"/> on <paramref name="request"/>
+    /// (ARM). A request someone else answered first comes back as
+    /// <see cref="ApprovalReviewResult.AlreadyDecided"/>, not as an error.
+    /// </summary>
+    Task<ApprovalReviewResult> ReviewAsync(
+        ApprovalReviewRequest request,
+        ApprovalDecision decision,
+        string justification,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Best effort: the name of whoever decided approval <paramref name="approvalId"/>, or
+    /// <c>null</c> when the service does not tell the requester. Never throws for a
+    /// refusal — the name is a courtesy in a notification, not something to fail over.
+    /// </summary>
+    Task<string?> GetReviewerNameAsync(string approvalId, CancellationToken ct = default);
 }

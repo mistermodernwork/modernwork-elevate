@@ -1,5 +1,6 @@
 namespace ModernWorkElevate.Core.Services;
 
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Graph;
 using Microsoft.Graph.Models;
@@ -28,6 +29,16 @@ public sealed class PimRoleService : IPimRoleService
     /// name, but the user can still see and activate every eligibility.
     /// </summary>
     private static readonly string[] WithoutExpansion = [];
+
+    /// <summary>
+    /// What an approver needs to see: the role and who asks. The requester's name comes
+    /// from expanding <c>principal</c>; a tenant that refuses it still gets the list, with
+    /// the requester shown by object id.
+    /// </summary>
+    private static readonly string[] WithRequester = ["roleDefinition", "principal"];
+
+    /// <summary>The expansion sets tried in order for the approver's list.</summary>
+    private static readonly string[][] ReviewExpansionLevels = [WithRequester, WithoutScope, WithoutExpansion];
 
     /// <summary>The expansion sets tried in order; a refusal moves on to the next one.</summary>
     private static readonly string[][] ExpansionLevels = [WithScope, WithoutScope, WithoutExpansion];
@@ -209,6 +220,120 @@ public sealed class PimRoleService : IPimRoleService
             : null;
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ApprovalReviewRequest>> GetRequestsToReviewAsync(CancellationToken ct = default)
+    {
+        List<UnifiedRoleAssignmentScheduleRequest>? requests = null;
+        for (var level = 0; requests is null; level++)
+        {
+            try
+            {
+                requests = await ReadRequestsToReviewAsync(ReviewExpansionLevels[level], ct).ConfigureAwait(false);
+            }
+            catch (ODataError error) when (level < ReviewExpansionLevels.Length - 1 && IsExpansionRefusal(error))
+            {
+                _logger.LogDebug(
+                    "Graph refused $expand={Expand} on the approver list ({Code}, HTTP {Status}); retrying with less.",
+                    string.Join(',', ReviewExpansionLevels[level]),
+                    error.Error?.Code,
+                    error.ResponseStatusCode);
+            }
+        }
+
+        // Graph cannot answer an extend or renew request through the API; those stay in the portal.
+        return requests
+            .Where(request => request.Action == UnifiedRoleScheduleRequestActions.SelfActivate)
+            .Select(ToReviewRequest)
+            .Where(request => request.ApprovalId.Length > 0)
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<ApprovalReviewResult> ReviewAsync(
+        ApprovalReviewRequest request,
+        ApprovalDecision decision,
+        string justification,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(justification);
+        if (request.Kind != PimResourceKind.DirectoryRole)
+        {
+            throw new ArgumentException("Expected a directory-role request.", nameof(request));
+        }
+
+        // The id goes into a URL path: only a GUID gets there.
+        if (!Guid.TryParse(request.ApprovalId, out var approvalId))
+        {
+            return ApprovalReviewResult.Failed(new UserFacingError(ErrorSeverity.Fatal, "This request has no approval that can be answered here.", null));
+        }
+
+        try
+        {
+            using var document = await GraphBetaRequests
+                .GetAsync(_graph, $"roleManagement/directory/roleAssignmentApprovals/{approvalId}/steps", ct)
+                .ConfigureAwait(false);
+            var step = ApprovalStepInfo.OpenForMe(ParseSteps(document));
+            if (step is null || !Guid.TryParse(step.Id, out var stepId))
+            {
+                return ApprovalReviewResult.Decided;
+            }
+
+            var body = new Dictionary<string, string>
+            {
+                ["reviewResult"] = decision == ApprovalDecision.Approve ? "Approve" : "Deny",
+                ["justification"] = justification,
+            };
+            await GraphBetaRequests
+                .PatchAsync(_graph, $"roleManagement/directory/roleAssignmentApprovals/{approvalId}/steps/{stepId}", body, ct)
+                .ConfigureAwait(false);
+
+            _logger.LogInformation(
+                "Approval decision {Decision} recorded for directory-role request {RequestId}",
+                decision,
+                request.RequestId);
+            return ApprovalReviewResult.Success;
+        }
+        catch (ODataError error) when (error.ResponseStatusCode == 409)
+        {
+            return ApprovalReviewResult.Decided;
+        }
+        catch (ODataError error)
+        {
+            _logger.LogWarning(
+                "Approval decision for directory-role request {RequestId} failed: {Code} (HTTP {Status}). {GraphMessage}",
+                request.RequestId,
+                error.Error?.Code,
+                error.ResponseStatusCode,
+                LogRedaction.Redact(error.Error?.Message));
+            return ApprovalReviewResult.Failed(PimErrorMapper.Map(error));
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> GetReviewerNameAsync(string approvalId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(approvalId, out var id))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = await GraphBetaRequests
+                .GetAsync(_graph, $"roleManagement/directory/roleAssignmentApprovals/{id}/steps", ct)
+                .ConfigureAwait(false);
+            return ApprovalStepInfo.LatestReviewer(ParseSteps(document));
+        }
+        catch (Exception ex) when (ex is ODataError or JsonException)
+        {
+            // A requester is not always allowed to read the approval; the notification then
+            // simply says "approved".
+            _logger.LogDebug("Reviewer of approval {ApprovalId} not readable: {Reason}", id, ex.GetType().Name);
+            return null;
+        }
+    }
+
     private static PendingApprovalRequest ToPendingApproval(UnifiedRoleAssignmentScheduleRequest request) => new(
         Kind: PimResourceKind.DirectoryRole,
         DisplayName: request.RoleDefinition?.DisplayName ?? UnknownRoleName,
@@ -217,7 +342,67 @@ public sealed class PimRoleService : IPimRoleService
         RequestId: request.Id ?? string.Empty,
         RequestedAt: request.CreatedDateTime,
         RequestedDuration: request.ScheduleInfo?.Expiration?.Duration,
-        ScopeLabel: ScopeLabelOf(request.DirectoryScopeId, null));
+        ScopeLabel: ScopeLabelOf(request.DirectoryScopeId, null),
+        ApprovalId: request.ApprovalId ?? request.Id);
+
+    private static ApprovalReviewRequest ToReviewRequest(UnifiedRoleAssignmentScheduleRequest request) => new(
+        Kind: PimResourceKind.DirectoryRole,
+        RequestId: request.Id ?? string.Empty,
+        ApprovalId: request.ApprovalId ?? request.Id ?? string.Empty,
+        DisplayName: request.RoleDefinition?.DisplayName ?? UnknownRoleName,
+        ResourceId: request.RoleDefinitionId ?? string.Empty,
+        ScopeId: request.DirectoryScopeId ?? "/",
+        ScopeLabel: ScopeLabelOf(request.DirectoryScopeId, null),
+        RequesterId: request.PrincipalId ?? string.Empty,
+        RequesterName: DisplayNameOf(request.Principal),
+        Justification: request.Justification,
+        TicketNumber: request.TicketInfo?.TicketNumber,
+        RequestedAt: request.CreatedDateTime,
+        RequestedDuration: request.ScheduleInfo?.Expiration?.Duration);
+
+    /// <summary>
+    /// Reads the <c>value</c> array of a Graph beta <c>approvalStep</c> collection. Beta's
+    /// directory-role steps answer <c>Approved</c>/<c>Denied</c> where v1.0 stages say
+    /// <c>Approve</c>/<c>Deny</c>; <see cref="ApprovalStepInfo"/> accepts both.
+    /// </summary>
+    private static List<ApprovalStepInfo> ParseSteps(JsonDocument document)
+    {
+        var steps = new List<ApprovalStepInfo>();
+        if (!document.RootElement.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Array)
+        {
+            return steps;
+        }
+
+        foreach (var step in value.EnumerateArray())
+        {
+            string? reviewer = null;
+            if (step.TryGetProperty("reviewedBy", out var reviewedBy) && reviewedBy.ValueKind == JsonValueKind.Object)
+            {
+                reviewer = JsonText(reviewedBy, "displayName");
+            }
+
+            DateTimeOffset? reviewedAt = null;
+            if (step.TryGetProperty("reviewedDateTime", out var time)
+                && time.ValueKind == JsonValueKind.String
+                && time.TryGetDateTimeOffset(out var parsed))
+            {
+                reviewedAt = parsed;
+            }
+
+            steps.Add(new ApprovalStepInfo(
+                Id: JsonText(step, "id") ?? string.Empty,
+                AssignedToMe: step.TryGetProperty("assignedToMe", out var mine) && mine.ValueKind == JsonValueKind.True,
+                Status: JsonText(step, "status"),
+                ReviewResult: JsonText(step, "reviewResult"),
+                ReviewerName: reviewer,
+                ReviewedAt: reviewedAt));
+        }
+
+        return steps;
+    }
+
+    private static string? JsonText(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static PimEligibility ToEligibility(UnifiedRoleEligibilityScheduleInstance instance) => new(
         Kind: PimResourceKind.DirectoryRole,
@@ -255,6 +440,7 @@ public sealed class PimRoleService : IPimRoleService
     private static string? DisplayNameOf(DirectoryObject? scope) => scope switch
     {
         null => null,
+        User user => user.DisplayName,
         AdministrativeUnit unit => unit.DisplayName,
         Application application => application.DisplayName,
         ServicePrincipal servicePrincipal => servicePrincipal.DisplayName,
@@ -307,6 +493,24 @@ public sealed class PimRoleService : IPimRoleService
     {
         var response = await _graph.RoleManagement.Directory.RoleAssignmentScheduleRequests
             .FilterByCurrentUserWithOn("principal")
+            .GetAsFilterByCurrentUserWithOnGetResponseAsync(
+                requestConfiguration =>
+                {
+                    requestConfiguration.QueryParameters.Expand = expand.Length == 0 ? null : expand;
+                    requestConfiguration.QueryParameters.Filter = "status eq 'PendingApproval'";
+                },
+                ct)
+            .ConfigureAwait(false);
+
+        return response?.Value ?? [];
+    }
+
+    private async Task<List<UnifiedRoleAssignmentScheduleRequest>> ReadRequestsToReviewAsync(
+        string[] expand,
+        CancellationToken ct)
+    {
+        var response = await _graph.RoleManagement.Directory.RoleAssignmentScheduleRequests
+            .FilterByCurrentUserWithOn("approver")
             .GetAsFilterByCurrentUserWithOnGetResponseAsync(
                 requestConfiguration =>
                 {

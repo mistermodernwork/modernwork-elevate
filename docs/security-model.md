@@ -91,6 +91,10 @@ via SSPI); no password passes through the app. Details: [deployment.md](deployme
   `build.ps1 -SignUnsignedDependencies` or allowed by hash in WDAC/AppLocker.
 - **Per-user autostart** is turned on at the first start for each user (HKCU); alternatively
   `AUTOSTART=1` on the MSI for all users.
+- **Approving directory-role requests uses a Graph beta endpoint** (`roleAssignmentApprovals`),
+  the only one Microsoft offers for it. Beta can change without notice; if it does, the decision
+  fails visibly on the request row and the portal remains the way to answer. Extend and renew
+  requests cannot be answered through any API and stay in the portal.
 - **Federated identity providers** that always sign in the everyday account: there is deliberately
   no device-code fallback; use *Use another account* in the WAM picker or sign out of the IdP
   session first.

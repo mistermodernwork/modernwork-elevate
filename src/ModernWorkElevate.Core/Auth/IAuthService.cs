@@ -106,4 +106,18 @@ public interface IAuthService
         string? claimsChallenge = null,
         bool silentOnly = false,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Renews the enrollment's token for <paramref name="scopes"/> from Entra instead of
+    /// taking it from the cache — silently, never with a window. After an approval the
+    /// role is live, but a cached token still describes the user without it (directory
+    /// roles in <c>wids</c>, PIM groups in <c>groups</c>); the renewed token carries it.
+    /// </summary>
+    /// <exception cref="MsalException">The renewal needs the user or the network.</exception>
+    Task RefreshTokenAsync(
+        string objectId,
+        string tenantId,
+        EntraCloud cloud,
+        string[] scopes,
+        CancellationToken ct = default);
 }

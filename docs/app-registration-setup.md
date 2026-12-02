@@ -95,6 +95,16 @@ permissions** — add `user_impersonation`.
 |---|---|
 | `user_impersonation` (Azure Service Management) | List, activate and deactivate Azure resource roles (PIM for Azure Resources) as the signed-in user |
 
+**Approving requests needs no further permission.** The approver list and the Approve/Deny
+buttons use the permissions above: `RoleAssignmentSchedule.ReadWrite.Directory` for directory roles
+(the decision goes through Graph's beta `roleAssignmentApprovals` endpoint — Microsoft offers it
+nowhere else yet), `PrivilegedAccess.ReadWrite.AzureADGroup` for PIM for Groups and
+`user_impersonation` for Azure resource roles (`roleAssignmentApprovals`, api-version
+`2021-01-01-preview`). Microsoft documents `PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup` as
+the least-privileged permission for approving group requests; a tenant that refuses the decision
+with the existing permission shows the error on the request row, and the request can still be
+answered in the portal.
+
 The app derives the matching scope (`https://management.azure.com/user_impersonation`,
 or the China host's) from the entry's cloud — it is not configured anywhere. A
 tenant that never grants this permission still works for directory roles and

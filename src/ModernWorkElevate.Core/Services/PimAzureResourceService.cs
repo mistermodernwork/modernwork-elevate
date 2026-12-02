@@ -26,6 +26,10 @@ using ModernWorkElevate.Core.Models;
 public sealed class PimAzureResourceService : IPimAzureResourceService
 {
     private const string ApiVersion = "2020-10-01";
+
+    // Approvals exist only in a preview api-version (as of writing); the schedule
+    // requests that point at them stay on the GA one.
+    private const string ApprovalApiVersion = "2021-01-01-preview";
     private const string Provider = "providers/Microsoft.Authorization";
     private const string UnknownRoleName = "(unknown role)";
 
@@ -291,6 +295,110 @@ public sealed class PimAzureResourceService : IPimAzureResourceService
             : ActivationStatusParser.Parse(Text(Child(request, "properties"), "status"));
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ApprovalReviewRequest>> GetRequestsToReviewAsync(CancellationToken ct = default)
+    {
+        var items = await GetPagedAsync(
+                $"{Provider}/roleAssignmentScheduleRequests?api-version={ApiVersion}&$filter=asApprover()", ct)
+            .ConfigureAwait(false);
+
+        // asApprover() lists decided requests too. Extend and renew cannot be answered
+        // through the API; those stay in the portal.
+        return items
+            .Where(item => ActivationStatusParser.Parse(Text(Child(item, "properties"), "status")) == ActivationStatus.PendingApproval
+                && Text(Child(item, "properties"), "requestType") == "SelfActivate")
+            .Select(ToReviewRequest)
+            .Where(request => request.ApprovalId.Length > 0)
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<ApprovalReviewResult> ReviewAsync(
+        ApprovalReviewRequest request,
+        ApprovalDecision decision,
+        string justification,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(justification);
+        if (request.Kind != PimResourceKind.AzureResourceRole)
+        {
+            throw new ArgumentException("Expected an Azure-resource-role request.", nameof(request));
+        }
+
+        // The id goes into a URL path: only a GUID gets there.
+        if (!Guid.TryParse(request.ApprovalId, out var approvalId))
+        {
+            return ApprovalReviewResult.Failed(new UserFacingError(ErrorSeverity.Fatal, "This request has no approval that can be answered here.", null));
+        }
+
+        try
+        {
+            var stage = ApprovalStepInfo.OpenForMe(await GetApprovalStagesAsync(approvalId, ct).ConfigureAwait(false));
+            if (stage is null || !Guid.TryParse(stage.Id, out var stageId))
+            {
+                return ApprovalReviewResult.Decided;
+            }
+
+            var body = new
+            {
+                properties = new
+                {
+                    reviewResult = decision == ApprovalDecision.Approve ? "Approve" : "Deny",
+                    justification,
+                },
+            };
+            var url = $"{Provider}/roleAssignmentApprovals/{approvalId}/stages/{stageId}?api-version={ApprovalApiVersion}";
+            using var message = new HttpRequestMessage(HttpMethod.Patch, url)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(body, BodyOptions), Encoding.UTF8, "application/json"),
+            };
+            using var response = await _arm.SendAsync(message, ct).ConfigureAwait(false);
+            await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+
+            _logger.LogInformation(
+                "Approval decision {Decision} recorded for Azure-role request {RequestId}",
+                decision,
+                request.RequestId);
+            return ApprovalReviewResult.Success;
+        }
+        catch (ArmRequestException error) when (error.StatusCode == 409)
+        {
+            return ApprovalReviewResult.Decided;
+        }
+        catch (ArmRequestException error)
+        {
+            _logger.LogWarning(
+                "Approval decision for Azure-role request {RequestId} failed: {Code} (HTTP {Status}). {ArmMessage}",
+                request.RequestId,
+                error.Code,
+                error.StatusCode,
+                LogRedaction.Redact(error.Detail));
+            return ApprovalReviewResult.Failed(PimErrorMapper.Map(error));
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> GetReviewerNameAsync(string approvalId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(LastSegment(approvalId), out var id))
+        {
+            return null;
+        }
+
+        try
+        {
+            return ApprovalStepInfo.LatestReviewer(await GetApprovalStagesAsync(id, ct).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is ArmRequestException or JsonException)
+        {
+            // A requester is not always allowed to read the approval; the notification then
+            // simply says "approved".
+            _logger.LogDebug("Reviewer of Azure approval {ApprovalId} not readable: {Reason}", id, ex.GetType().Name);
+            return null;
+        }
+    }
+
     private static bool IsSelfRequest(string? requestType)
         => requestType is "SelfActivate" or "SelfExtend" or "SelfRenew";
 
@@ -478,7 +586,50 @@ public sealed class PimAzureResourceService : IPimAzureResourceService
             RequestId: Text(item, "name") ?? string.Empty,
             RequestedAt: Time(properties, "createdOn"),
             RequestedDuration: Duration(Child(Child(properties, "scheduleInfo"), "expiration"), "duration"),
-            ScopeLabel: BuildScopeLabel(Child(expanded, "scope"), scopeId));
+            ScopeLabel: BuildScopeLabel(Child(expanded, "scope"), scopeId),
+            ApprovalId: LastSegment(Text(properties, "approvalId")));
+    }
+
+    private ApprovalReviewRequest ToReviewRequest(JsonElement item)
+    {
+        var properties = Child(item, "properties");
+        var expanded = Child(properties, "expandedProperties");
+        var scopeId = Text(properties, "scope") ?? string.Empty;
+        return new ApprovalReviewRequest(
+            Kind: PimResourceKind.AzureResourceRole,
+            RequestId: Text(item, "name") ?? string.Empty,
+            ApprovalId: LastSegment(Text(properties, "approvalId")) ?? string.Empty,
+            DisplayName: Text(Child(expanded, "roleDefinition"), "displayName") ?? UnknownRoleName,
+            ResourceId: Text(properties, "roleDefinitionId") ?? string.Empty,
+            ScopeId: scopeId,
+            ScopeLabel: BuildScopeLabel(Child(expanded, "scope"), scopeId),
+            RequesterId: Text(properties, "principalId") ?? string.Empty,
+            RequesterName: Text(Child(expanded, "principal"), "displayName"),
+            Justification: Text(properties, "justification"),
+            TicketNumber: Text(Child(properties, "ticketInfo"), "ticketNumber"),
+            RequestedAt: Time(properties, "createdOn"),
+            RequestedDuration: Duration(Child(Child(properties, "scheduleInfo"), "expiration"), "duration"));
+    }
+
+    /// <summary>The stages of one role assignment approval (preview API).</summary>
+    private async Task<List<ApprovalStepInfo>> GetApprovalStagesAsync(Guid approvalId, CancellationToken ct)
+    {
+        var items = await GetPagedAsync(
+                $"{Provider}/roleAssignmentApprovals/{approvalId}/stages?api-version={ApprovalApiVersion}", ct)
+            .ConfigureAwait(false);
+        return items
+            .Select(item =>
+            {
+                var properties = Child(item, "properties");
+                return new ApprovalStepInfo(
+                    Id: Text(item, "name") ?? string.Empty,
+                    AssignedToMe: Flag(properties, "assignedToMe"),
+                    Status: Text(properties, "status"),
+                    ReviewResult: Text(properties, "reviewResult"),
+                    ReviewerName: Text(Child(properties, "reviewedBy"), "principalName"),
+                    ReviewedAt: Time(properties, "reviewedDateTime"));
+            })
+            .ToList();
     }
 
     /// <summary>Every schedule request the signed-in user filed, at any scope.</summary>
