@@ -14,10 +14,16 @@ public interface IToastService
     void ShowDeactivationResult(string resourceName, ActivationResult result);
 
     /// <summary>
-    /// Shows what became of a request that was waiting for approval. Names no approver:
-    /// the app reads only the request's status, never the approval itself.
+    /// Shows what became of a request that was waiting for approval, naming the approver
+    /// when the tenant lets the requester read who it was.
     /// </summary>
-    void ShowApprovalOutcome(string resourceName, ApprovalOutcome outcome);
+    void ShowApprovalOutcome(string resourceName, ApprovalOutcome outcome, string? reviewerName = null);
+
+    /// <summary>
+    /// Announces requests that newly wait for the user's approval: one by name, several as
+    /// a count. Never includes the requester's reason.
+    /// </summary>
+    void ShowRequestsToReview(IReadOnlyList<(string Requester, string Resource)> requests);
 
     /// <summary>Shows a generic error notification.</summary>
     void ShowError(string title, string detail);

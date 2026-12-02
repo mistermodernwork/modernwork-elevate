@@ -141,6 +141,10 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
     // and two of them deciding the same request would announce it twice.
     private readonly SemaphoreSlim _approvalReconcile = new(1, 1);
 
+    // Requests to approve that were already announced with a toast, so a request that
+    // stays open does not pop up again every minute. In memory: a restart announces anew.
+    private readonly HashSet<string> _announcedReviews = new(StringComparer.OrdinalIgnoreCase);
+
     // Tenant display name is per-tenant, not per-account: multiple enrolled
     // accounts in the same tenant share one entry. Negative results are cached too.
     private readonly Dictionary<string, string?> _tenantNameCache = new(StringComparer.OrdinalIgnoreCase);
@@ -224,6 +228,10 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
     /// <summary>Number of requests waiting for an approver; drives the section's visibility.</summary>
     [ObservableProperty]
     private int _pendingApprovalCount;
+
+    /// <summary>Number of other people's requests the user may approve; drives that section's visibility.</summary>
+    [ObservableProperty]
+    private int _requestsToReviewCount;
 
     /// <summary>
     /// True while the standalone expiry-alert window should be on screen — i.e. an
@@ -368,6 +376,9 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
 
     /// <summary>The user's own activation requests that are waiting for an approver.</summary>
     public ObservableCollection<PendingApprovalItemViewModel> PendingApprovals { get; } = [];
+
+    /// <summary>Other people's activation requests that wait for the user's approval.</summary>
+    public ObservableCollection<ApprovalReviewItemViewModel> RequestsToReview { get; } = [];
 
     /// <summary>Eligibilities the user pinned, shown above the tenant groups.</summary>
     public ObservableCollection<EligibilityItemViewModel> PinnedItems { get; } = [];
@@ -758,7 +769,8 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
             var activeTask = _aggregator.GetAggregatedActiveAssignmentsAsync(snapshot, cts.Token);
             var eligibilityTask = _aggregator.GetAggregatedEligibilitiesAsync(snapshot, cts.Token);
             var pendingTask = _aggregator.GetAggregatedPendingApprovalsAsync(snapshot, cts.Token);
-            await Task.WhenAll(activeTask, eligibilityTask, pendingTask);
+            var reviewTask = _aggregator.GetAggregatedRequestsToReviewAsync(snapshot, cts.Token);
+            await Task.WhenAll(activeTask, eligibilityTask, pendingTask, reviewTask);
 
             HarvestSubscriptionNames(activeTask.Result, eligibilityTask.Result);
 
@@ -780,6 +792,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
             // request that left the pending list.
             var approvedRows = await ReconcilePendingApprovalsAsync(pendingTask.Result, cts.Token);
             approvedAwaitingRole = approvedRows.Any(row => !IsActiveNow(row));
+            ReconcileRequestsToReview(reviewTask.Result);
 
             var anyLoadError = _activeReadFailures.Count > 0
                 || eligibilityTask.Result.Values.Any(r => r.LoadError is not null);
@@ -915,7 +928,19 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
                         row.Request.Kind,
                         account.TenantId,
                         outcome);
-                    _toastService.ShowApprovalOutcome(ApprovalToastLabel(row), outcome);
+
+                    // The renewal comes first, so the role is in the token by the time the
+                    // notice tells the user to go ahead.
+                    if (outcome == ApprovalOutcome.Approved)
+                    {
+                        await RenewTokensAfterApprovalAsync(account, row.Request.Kind, ct);
+                    }
+
+                    var reviewer = outcome is ApprovalOutcome.Approved or ApprovalOutcome.Denied
+                        ? await _aggregator.GetReviewerNameAsync(
+                            account, row.Request.Kind, row.Request.ApprovalId ?? row.Request.RequestId, ct)
+                        : null;
+                    _toastService.ShowApprovalOutcome(ApprovalToastLabel(row), outcome, reviewer);
 
                     if (outcome == ApprovalOutcome.Approved)
                     {
@@ -1001,6 +1026,144 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
         await Task.Delay(ApprovedRoleRecheckDelay);
         await RefreshAsync();
     }
+
+    /// <summary>
+    /// After an approval: renews the account's tokens from Entra, silently, so the role is
+    /// in them right away. A directory role travels in the Graph token's <c>wids</c>, a PIM
+    /// group in the <c>groups</c> claim of both the Graph and the ARM token. Azure roles are
+    /// checked by ARM on every call and need nothing. A renewal that would need the user is
+    /// skipped — the next token request that may ask does it.
+    /// </summary>
+    private async Task RenewTokensAfterApprovalAsync(SignedInAccount account, PimResourceKind kind, CancellationToken ct)
+    {
+        if (kind == PimResourceKind.AzureResourceRole)
+        {
+            return;
+        }
+
+        List<string[]> scopeSets = [_options.Scopes];
+        if (kind is PimResourceKind.GroupMembership or PimResourceKind.GroupOwnership)
+        {
+            scopeSets.Add(EntraCloudInfo.ResourceManagerScopes(account.Cloud));
+        }
+
+        foreach (var scopes in scopeSets)
+        {
+            try
+            {
+                await _authService.RefreshTokenAsync(account.ObjectId, account.TenantId, account.Cloud, scopes, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogInformation(
+                    "Token renewal after approval did not complete for account oid {ObjectId} tenant {TenantId}: {Reason}",
+                    account.ObjectId,
+                    account.TenantId,
+                    ex.GetType().Name);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Brings the list of requests to approve up to date: new ones appear (and are
+    /// announced once), answered ones leave. Only a surface that was read can lose rows,
+    /// and a row whose decision is on its way stays until the decision returns.
+    /// </summary>
+    private void ReconcileRequestsToReview(IReadOnlyDictionary<SignedInAccount, ApprovalReviewFetchResult> fetched)
+    {
+        var enrolled = Accounts.Select(item => EnrollmentKey(item.Account)).ToHashSet(StringComparer.Ordinal);
+        foreach (var orphan in RequestsToReview.Where(row => !enrolled.Contains(EnrollmentKey(row.Account))).ToList())
+        {
+            RequestsToReview.Remove(orphan);
+        }
+
+        var announce = new List<(string Requester, string Resource)>();
+        foreach (var (account, result) in fetched)
+        {
+            var accountKey = EnrollmentKey(account);
+            var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var request in result.Items)
+            {
+                listed.Add(request.RequestId);
+                if (RequestsToReview.Any(row => EnrollmentKey(row.Account) == accountKey
+                    && string.Equals(row.Request.RequestId, request.RequestId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                _tenantNameCache.TryGetValue(account.TenantId, out var tenantName);
+                var row = new ApprovalReviewItemViewModel(request, account, ReviewRequestAsync)
+                {
+                    TenantName = tenantName,
+                    AccountAlias = AliasFor(account),
+                    ScopeSubscriptionName = SubscriptionNameFor(request.ScopeId),
+                };
+                RequestsToReview.Add(row);
+                if (_announcedReviews.Add($"{accountKey}|{request.RequestId}"))
+                {
+                    announce.Add((row.RequesterLabel, ReviewToastLabel(row)));
+                }
+            }
+
+            foreach (var gone in RequestsToReview
+                .Where(row => EnrollmentKey(row.Account) == accountKey
+                    && !row.IsSubmitting
+                    && result.WasRead(row.Request.Kind)
+                    && !listed.Contains(row.Request.RequestId))
+                .ToList())
+            {
+                RequestsToReview.Remove(gone);
+            }
+        }
+
+        RequestsToReviewCount = RequestsToReview.Count;
+        _toastService.ShowRequestsToReview(announce);
+    }
+
+    /// <summary>
+    /// Records the user's decision on <paramref name="row"/>. A click: a sign-in or step-up
+    /// window may open, so the timeout leaves time for MFA. The reason the approver typed
+    /// goes to the service and nowhere else.
+    /// </summary>
+    private async Task ReviewRequestAsync(ApprovalReviewItemViewModel row, ApprovalDecision decision)
+    {
+        row.IsSubmitting = true;
+        row.ErrorText = null;
+        try
+        {
+            using var cts = new CancellationTokenSource(SignInPromptTimeout);
+            var result = await _aggregator.ReviewAsync(
+                row.Account, row.Request, decision, row.DecisionJustification.Trim(), cts.Token);
+            if (result.Succeeded || result.AlreadyDecided)
+            {
+                RequestsToReview.Remove(row);
+                RequestsToReviewCount = RequestsToReview.Count;
+                if (result.AlreadyDecided)
+                {
+                    _toastService.ShowError("Already answered", $"{ReviewToastLabel(row)} for {row.RequesterLabel}: another approver answered first.");
+                }
+
+                return;
+            }
+
+            row.ErrorText = result.Error?.Message ?? "The decision could not be recorded. Try again, or answer in the portal.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(LogRedaction.ForLog(ex), "Approval decision failed for request {RequestId}", row.Request.RequestId);
+            row.ErrorText = "The decision could not be recorded. Try again, or answer in the portal.";
+        }
+        finally
+        {
+            row.IsSubmitting = false;
+        }
+    }
+
+    /// <summary>"Contributor · lz-prod" for an Azure role, the bare name otherwise.</summary>
+    private string ReviewToastLabel(ApprovalReviewItemViewModel row)
+        => row.Request.Kind == PimResourceKind.AzureResourceRole
+            ? $"{row.DisplayName} · {ScopeNameFormatter.Describe(row.Request.ScopeId, row.Request.ScopeLabel, SubscriptionNameFor(row.Request.ScopeId))}"
+            : row.DisplayName;
 
     private void UpdatePendingApprovalCount()
     {

@@ -50,11 +50,14 @@ public sealed class ToastService : IToastService
     }
 
     /// <inheritdoc />
-    public void ShowApprovalOutcome(string resourceName, ApprovalOutcome outcome)
+    public void ShowApprovalOutcome(string resourceName, ApprovalOutcome outcome, string? reviewerName = null)
     {
+        var by = string.IsNullOrWhiteSpace(reviewerName) ? null : reviewerName;
         var (title, message) = outcome switch
         {
+            ApprovalOutcome.Approved when by is not null => ("Approved", $"{resourceName} was approved by {by} and is now active."),
             ApprovalOutcome.Approved => ("Approved", $"{resourceName} was approved and is now active."),
+            ApprovalOutcome.Denied when by is not null => ("Request denied", $"{resourceName}: {by} denied the request."),
             ApprovalOutcome.Denied => ("Request denied", $"{resourceName}: the approver denied the request."),
             ApprovalOutcome.Canceled => ("Request canceled", $"{resourceName}: the request was canceled."),
             ApprovalOutcome.Expired => ("Request expired", $"{resourceName}: no approver responded in time."),
@@ -63,6 +66,23 @@ public sealed class ToastService : IToastService
         };
 
         Show(title, message);
+    }
+
+    /// <inheritdoc />
+    public void ShowRequestsToReview(IReadOnlyList<(string Requester, string Resource)> requests)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        switch (requests.Count)
+        {
+            case 0:
+                return;
+            case 1:
+                Show("Approval needed", $"{requests[0].Requester} asks for {requests[0].Resource}. Open ModernWork Elevate to approve or deny.");
+                return;
+            default:
+                Show("Approvals needed", $"{requests.Count} requests wait for your approval. Open ModernWork Elevate to approve or deny.");
+                return;
+        }
     }
 
     /// <inheritdoc />
