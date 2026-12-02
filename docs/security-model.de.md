@@ -17,7 +17,7 @@ und ändert Rollenzuweisungen in Microsoft Entra. Daraus folgen alle Entscheidun
 | Unbemerkte Nutzung einer alten Sitzung | Empfohlen: Authentifizierungskontext mit Anmeldehäufigkeit „jedes Mal" für privilegierte Rollen ([fresh-sign-in.md](fresh-sign-in.md)); die App markiert Rollen ohne. |
 | Datenabfluss über Logs | Keine Tokens, keine Begründungstexte, keine UPNs oder Mailadressen – nur Objekt-IDs, Tenant-IDs und Ticketnummern. Fehlermeldungen von Graph, ARM und Anmeldung, die den Benutzer nennen, werden mit maskiertem UPN geloggt (`LogRedaction`); Fehlercode, HTTP-Status und Request-ID bleiben erhalten. |
 | Lieferkette | NuGet-Audit über alle transitiven Pakete; verwundbare Abhängigkeiten auf gepatchte Versionen fixiert; Dependabot; Signaturbericht bei jedem Build. |
-| Datenabfluss an Dritte | Keine Telemetrie, kein Update-Server, kein Backend. Netzwerkverkehr nur zu Microsoft Entra, Microsoft Graph und Azure Resource Manager. |
+| Datenabfluss an Dritte | Keine Telemetrie, kein Update-Server, kein Backend. Netzwerkverkehr nur zu Microsoft Entra, Microsoft Graph und Azure Resource Manager – dazu `api.github.com`, wenn die optionale Suche nach neuen Versionen eingeschaltet ist (standardmässig aus, Richtlinie `UpdateCheck`); dabei werden keine Benutzer-, Geräte- oder Tenant-Daten gesendet. |
 
 ## Entscheidungen
 
@@ -29,7 +29,8 @@ und ändert Rollenzuweisungen in Microsoft Entra. Daraus folgen alle Entscheidun
    Broker-Instanz WAM nach den Konten der App; zugeordnet wird über die Objekt-ID.
 3. **Kein Gerätecode, kein ROPC** – als Konstante im Code, durch nichts einschaltbar.
 4. **MSI pro Gerät, kein Selbst-Update.** Silent-Installation, Major Upgrade in place, Downgrade
-   gesperrt; Updates über die Softwareverteilung der Organisation.
+   gesperrt; Updates über die Softwareverteilung der Organisation. Die optionale Suche nach neuen
+   Versionen (standardmässig aus) liest nur das neueste Release bei GitHub und verlinkt dessen Seite.
 5. **Geräterichtlinie schlägt Benutzerkonfiguration.** `HKLM\SOFTWARE\Policies\ModernWorkElevate` mit
    Tenant-Liste und Sperre; ungültige Einträge werden übersprungen und protokolliert.
 6. **Benutzerdaten mit Benutzer-ACL** in `%APPDATA%\ModernWorkElevate` und `%LOCALAPPDATA%\ModernWorkElevate`.

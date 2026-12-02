@@ -93,8 +93,8 @@ elsewhere show up without you asking. **⚙** at the bottom right opens Settings
 
 At the very bottom sits the version you are running — quote it when you report a problem. Clicking
 it opens its release notes; **mistermodernwork** and the GitHub mark next to it open the author's
-profile and the project page. The app opens these only when you click; it never contacts GitHub
-itself.
+profile and the project page. The app opens these only when you click; it contacts GitHub on its own
+only when you turn on the check for new versions (see [Updates](#updates)).
 
 ## Activate a role
 

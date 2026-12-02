@@ -17,7 +17,7 @@ assignments in Microsoft Entra. Every design decision below follows from that.
 | Silent use of a stale session | Recommended: authentication context with sign-in frequency "every time" on privileged roles ([fresh-sign-in.md](fresh-sign-in.md)); the app flags roles without one. |
 | Data leakage through logs | No tokens, no justification text, no UPNs or mail addresses in logs — object ids, tenant ids and ticket numbers only. Graph, ARM and sign-in error messages that name the user are logged with the UPN masked (`LogRedaction`); error code, HTTP status and request id stay. |
 | Supply chain | NuGet audit on all transitive packages; vulnerable dependencies pinned to patched versions; Dependabot; signature report for every build. |
-| Data leakage to third parties | No telemetry, no update server, no backend. Network traffic goes to Microsoft Entra, Microsoft Graph and Azure Resource Manager only. |
+| Data leakage to third parties | No telemetry, no update server, no backend. Network traffic goes to Microsoft Entra, Microsoft Graph and Azure Resource Manager only — plus `api.github.com` when the optional check for new versions is turned on (off by default, `UpdateCheck` policy); it sends no user, device or tenant data. |
 
 ## Decisions
 
@@ -49,7 +49,8 @@ for accounts added by older builds. Nothing — no file, policy or registry valu
 
 The WiX v5 MSI installs to `C:\Program Files\ModernWork Elevate`, supports silent install and in-place major
 upgrades, blocks downgrades and closes running instances. Updates come from the organization's
-software distribution; the app never contacts an update server.
+software distribution; the app never downloads or installs an update. The optional check for new
+versions (off by default) only reads the latest release from GitHub and links to its page.
 
 ### 5. Machine policy beats user configuration
 
