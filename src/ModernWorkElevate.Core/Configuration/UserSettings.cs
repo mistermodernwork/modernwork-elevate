@@ -46,6 +46,10 @@ using ModernWorkElevate.Core.Auth;
 /// A set rather than a single value because each sovereign cloud has its own
 /// registration, and each must prove itself separately. <c>null</c> until the
 /// first successful enrollment.
+/// <para/>
+/// The pre-0.4.2 <c>VerifiedClientId</c> string is deliberately not migrated: the badge
+/// falls back to "configured, not verified" once and heals itself on the next sign-in;
+/// custom deserialization for a display flag is not worth carrying.
 /// </param>
 /// <param name="LogLevel">
 /// Minimum level for the rolling log files. Applied live via the Serilog
@@ -112,10 +116,6 @@ public sealed record UserSettings(
     Dictionary<string, bool>? ExpandedTenants = null,
     bool SettingsAccountsExpanded = true,
     bool AutomaticUpdatesEnabled = true,
-
-    // ponytail: the pre-0.4.2 `VerifiedClientId` string is deliberately not migrated.
-    // The badge falls back to "configured, not verified" once and heals itself on the
-    // next sign-in; custom deserialization for a display flag is not worth carrying.
     string[]? VerifiedClientIds = null,
     LogLevelPreference LogLevel = LogLevelPreference.Information,
     Dictionary<string, string>? AccountAliases = null,

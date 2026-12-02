@@ -147,7 +147,10 @@ public sealed class LocalConfigStoreTests : IDisposable
             .Deserialize<List<TenantAppRegistration>>()!;
 
     private List<string> EntriesAsJson()
-        => [.. System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(_filePath))!["ModernWorkElevate"]!["TenantAppRegistrations"]!
-            .AsArray()
-            .Select(entry => entry!.ToJsonString())];
+        =>
+        [
+            .. System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(_filePath))!["ModernWorkElevate"]!["TenantAppRegistrations"]!
+                .AsArray()
+                .Select(entry => entry!.ToJsonString()),
+        ];
 }

@@ -63,10 +63,9 @@ public static class ScopeNameFormatter
     public static string? SubscriptionIdOf(string? scopeId)
     {
         var segments = Segments(scopeId);
-        return segments.Length >= 2
-            && string.Equals(segments[0], "subscriptions", StringComparison.OrdinalIgnoreCase)
-            ? segments[1]
-            : null;
+        var isSubscriptionScope = segments.Length >= 2
+            && string.Equals(segments[0], "subscriptions", StringComparison.OrdinalIgnoreCase);
+        return isSubscriptionScope ? segments[1] : null;
     }
 
     /// <summary>
@@ -76,10 +75,9 @@ public static class ScopeNameFormatter
     public static string? SubscriptionScopeOf(string? scopeId)
     {
         var segments = Segments(scopeId);
-        return segments.Length == 2
-            && string.Equals(segments[0], "subscriptions", StringComparison.OrdinalIgnoreCase)
-            ? segments[1]
-            : null;
+        var isSubscriptionScope = segments.Length == 2
+            && string.Equals(segments[0], "subscriptions", StringComparison.OrdinalIgnoreCase);
+        return isSubscriptionScope ? segments[1] : null;
     }
 
     /// <summary>

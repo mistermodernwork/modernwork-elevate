@@ -449,9 +449,12 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
             // without removing its accounts has proven nothing through its new id.
             if (_userSettings.Current is { VerifiedClientIds: null, VerifiedSharedHostedRegistrations: null } && Accounts.Count > 0)
             {
-                _ = MarkAppRegistrationVerifiedAsync([.. Accounts
-                    .Select(a => a.Account)
-                    .Where(a => _options.HostingFor(a.Cloud, a.TenantId) == AppRegistrationHosting.SelfHosted)]);
+                _ = MarkAppRegistrationVerifiedAsync(
+                [
+                    .. Accounts
+                        .Select(a => a.Account)
+                        .Where(a => _options.HostingFor(a.Cloud, a.TenantId) == AppRegistrationHosting.SelfHosted),
+                ]);
             }
 
             // Restore last-used account if it's still enrolled. ReplaceAccounts

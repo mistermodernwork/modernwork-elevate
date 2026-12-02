@@ -18,14 +18,3 @@ public interface IAccountScopedServices
     /// <summary>Returns the cached service bundle for <paramref name="account"/>, creating it on first use.</summary>
     AccountScopedServiceBundle GetServicesFor(SignedInAccount account);
 }
-
-/// <summary>
-/// Holds the per-account service instances. The <see cref="PolicyService"/>
-/// shares the singleton <see cref="Core.Caching.PolicyCache"/> — keys are
-/// already tenant-scoped, so caching across accounts is safe.
-/// </summary>
-public sealed record AccountScopedServiceBundle(
-    IPimRoleService RoleService,
-    IPimGroupService GroupService,
-    IPimAzureResourceService AzureResourceService,
-    IPolicyService PolicyService);
