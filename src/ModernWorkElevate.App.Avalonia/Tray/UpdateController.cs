@@ -116,7 +116,16 @@ public sealed class UpdateController
             return;
         }
 
-        await CheckAsync(manual: false);
+        // async void: an exception escaping here would end the process from the
+        // dispatcher, and a background check is never worth that.
+        try
+        {
+            await CheckAsync(manual: false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Update check: the scheduled check failed");
+        }
     }
 
     private async Task<UpdateCheckOutcome> CheckAsync(bool manual)
