@@ -156,14 +156,40 @@ Benachrichtigung, und die Liste ändert sich mit:
 
 | Benachrichtigung | Was passiert ist |
 | --- | --- |
-| **Approved** — „… was approved and is now active.“ | Die Zeile verschwindet aus WAITING FOR APPROVAL, die Rolle erscheint unter ACTIVE mit Countdown. |
+| **Approved** — „… was approved by *Name* and is now active.“ | Die Zeile verschwindet aus WAITING FOR APPROVAL, die Rolle erscheint unter ACTIVE mit Countdown. |
 | **Request denied** | Ein Genehmiger hat abgelehnt. Nichts ist aktiv. |
 | **Request expired** | Kein Genehmiger hat rechtzeitig reagiert. Frag neu an, wenn du die Rolle noch brauchst. |
 | **Request canceled** | Die Anfrage wurde zurückgezogen — von dir im Portal oder von einem Administrator. |
 
-Die Benachrichtigung sagt nicht, *wer* genehmigt hat: Die App liest nur den Status der Anfrage, und
-dafür reicht die Berechtigung, die sie ohnehin hat. Den Namen nennt die Genehmigungs-E-Mail von
-Microsoft.
+Die Benachrichtigung nennt den Genehmiger (bzw. wer abgelehnt hat), wenn dein Tenant dich die
+Genehmigung lesen lässt; sonst heisst es „was approved“ ohne Namen — die Genehmigungs-E-Mail von
+Microsoft nennt ihn in jedem Fall.
+
+Bei einer Genehmigung erneuert die App ausserdem im Hintergrund ihre Anmelde-Tokens für dieses
+Konto, bevor die Benachrichtigung kommt. Eine Verzeichnisrolle oder eine PIM-Gruppe steckt im Token,
+und ein Token von vor der Genehmigung enthält sie noch nicht. Andere, bereits offene Apps bekommen
+die Rolle bei ihrer nächsten Token-Erneuerung — zeigt das Entra- oder Azure-Portal sie nicht, lade
+die Seite neu.
+
+### Anfragen genehmigen
+
+Bist du Genehmiger, stehen die Aktivierungsanfragen anderer, die auf dich warten, unter **REQUESTS
+TO APPROVE** ganz oben im Panel — für Verzeichnisrollen, PIM for Groups und Azure-Ressourcenrollen,
+in allen verbundenen Tenants. Jede Zeile zeigt Rolle oder Gruppe, wer anfragt (*Requested by*),
+Begründung und Ticket, den Tenant und mit welchem deiner Konten du antwortest (*as …*), den Scope
+und wann und für wie lange angefragt wurde.
+
+Zum Beantworten eine Begründung ins Feld schreiben und **Approve** oder **Deny** klicken. PIM
+verlangt eine Begründung, darum bleiben beide Buttons bis dahin gesperrt; die anfragende Person
+sieht sie. Die Entscheidung landet in Microsoft PIM genau wie im Portal, die Zeile verschwindet.
+War ein anderer Genehmiger schneller, sagt die App das, und die Zeile verschwindet ebenfalls.
+
+Eine neue Anfrage wird einmal per Benachrichtigung angekündigt („Approval needed — … asks for …“),
+mehrere gleichzeitig als Anzahl. Die Liste aktualisiert sich jede Minute.
+
+Nicht hier: Verlängern oder Erneuern einer Zuweisung. Microsoft lässt Apps diese Anfragen nicht
+beantworten, sie bleiben im Portal. Die Begründung der anfragenden Person siehst du, ins Log der App
+wird sie nie geschrieben.
 
 ## Azure-Rollen: wo die Rolle gelten soll
 

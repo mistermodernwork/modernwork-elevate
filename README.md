@@ -113,6 +113,9 @@ Rolling out to many devices — detection rules, upgrades, uninstall, proxy, tro
   the role's policy.
 - **Azure roles where you work** — a role held on a management group asks where to activate it,
   with nothing preselected; save sets of scopes for tomorrow.
+- **Approve from the tray** — approvers see the requests that wait for them, with the requester's
+  reason, and approve or deny with a reason of their own; requesters get a notification naming the
+  approver, with the role already in their renewed token.
 - **No surprises** — approval, MFA and authentication-context requirements are flagged before you
   click Activate; roles reached through several paths appear once.
 - **Diagnostics** — a network check that probes every endpoint the sign-in needs and copies a

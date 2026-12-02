@@ -145,13 +145,39 @@ you get a notification, and the list changes with it:
 
 | Notification | What happened |
 | --- | --- |
-| **Approved** — "… was approved and is now active." | The row leaves WAITING FOR APPROVAL and the role appears under ACTIVE with its countdown. |
+| **Approved** — "… was approved by *name* and is now active." | The row leaves WAITING FOR APPROVAL and the role appears under ACTIVE with its countdown. |
 | **Request denied** | An approver said no. Nothing is active. |
 | **Request expired** | No approver answered in time. Request again if you still need the role. |
 | **Request canceled** | The request was withdrawn, by you in the portal or by an administrator. |
 
-The notification does not say *who* approved: the app reads only the request's status, which needs
-no permission beyond what it already has. Microsoft's own approval email names the approver.
+The notification names the approver (and the person who denied) when your tenant lets you read the
+approval; where it does not, it says "was approved" without a name — Microsoft's own approval email
+names the approver either way.
+
+On an approval the app also renews its sign-in tokens for that account in the background, before the
+notification appears. A directory role or a PIM group travels inside the token, and a token from
+before the approval would not carry it yet. Other apps that are already open pick the role up on
+their next token renewal — if the Entra or Azure portal does not show it, reload the page.
+
+### Requests to approve
+
+If you are an approver, other people's activation requests that wait for you are listed under
+**REQUESTS TO APPROVE**, at the top of the panel — for directory roles, PIM for Groups and Azure
+resource roles, in every connected tenant. Each row shows the role or group, who asks (*Requested
+by*), their reason and ticket, the tenant and which of your accounts answers (*as …*), the scope and
+when they asked and for how long.
+
+To answer, type a reason into the field and click **Approve** or **Deny**. PIM requires a reason,
+so both buttons stay disabled until there is one; the requester sees it. The decision is recorded
+in Microsoft PIM exactly as in the portal, and the row leaves the list. If another approver was
+faster, the app says so and the row leaves as well.
+
+A new request is announced once with a notification ("Approval needed — … asks for …"); several at
+once as a count. The list refreshes every minute.
+
+Not offered here: extending or renewing an assignment. Microsoft does not let apps answer those
+requests, so they stay in the portal. The requester's reason is shown to you but never written to the
+app's log.
 
 ## Azure roles: choosing where the role applies
 

@@ -16,6 +16,9 @@ and no telemetry.
 - **On your device:** settings, the list of connected accounts and logs, in your Windows profile.
   No passwords and no tokens are written to disk. Details:
   [What lands on your machine](docs/user-guide.md#what-lands-on-your-machine).
+- **Approvals:** if you approve requests in the app, the requester's name, reason and ticket are
+  read from Microsoft to show them to you; your decision and its reason go to Microsoft only. None
+  of it is stored on your device or written to the log.
 - **Logs** contain object ids, tenant ids and ticket numbers, but no tokens, no justification text
   and no sign-in names (UPN) or mail addresses — not even where a Microsoft error message names
   the user; those are masked before they are written.

@@ -50,5 +50,10 @@ und ändert Rollenzuweisungen in Microsoft Entra. Daraus folgen alle Entscheidun
 - **Fremd-Binärdateien ohne Authenticode-Signatur** (Avalonia, Serilog …) mit
   `build.ps1 -SignUnsignedDependencies` signieren oder per Hash zulassen.
 - **Autostart pro Benutzer** wird beim ersten Start eingeschaltet; alternativ `AUTOSTART=1` am MSI.
+- **Genehmigen von Verzeichnisrollen-Anfragen nutzt einen Graph-Beta-Endpunkt**
+  (`roleAssignmentApprovals`), den einzigen, den Microsoft dafür anbietet. Beta kann sich ohne
+  Ankündigung ändern; dann schlägt die Entscheidung sichtbar an der Zeile fehl, und das Portal
+  bleibt der Weg. Verlängern und Erneuern lässt sich über keine API beantworten und bleibt im
+  Portal.
 - **Föderierte Identity Provider**, die immer das Alltagskonto anmelden: bewusst kein
   Gerätecode-Ausweg; im WAM-Picker „Anderes Konto verwenden" wählen.
