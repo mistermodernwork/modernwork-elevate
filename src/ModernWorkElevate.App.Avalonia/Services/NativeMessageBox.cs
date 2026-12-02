@@ -17,7 +17,7 @@ internal static class NativeMessageBox
     {
         try
         {
-            _ = MessageBoxW(IntPtr.Zero, message, title, MbOk | MbIconError | MbSetForeground);
+            _ = MessageBoxW(nint.Zero, message, title, MbOk | MbIconError | MbSetForeground);
         }
         catch
         {
@@ -26,5 +26,5 @@ internal static class NativeMessageBox
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+    private static extern int MessageBoxW(nint hWnd, string text, string caption, uint type);
 }

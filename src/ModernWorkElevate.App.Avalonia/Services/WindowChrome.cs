@@ -35,8 +35,8 @@ internal static class WindowChrome
 
         try
         {
-            var handle = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-            if (handle == IntPtr.Zero)
+            var handle = window.TryGetPlatformHandle()?.Handle ?? nint.Zero;
+            if (handle == nint.Zero)
             {
                 return;
             }
@@ -51,5 +51,5 @@ internal static class WindowChrome
     }
 
     [DllImport("dwmapi.dll", ExactSpelling = true)]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+    private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 }
