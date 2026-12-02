@@ -1,5 +1,9 @@
 name: Release
 
+# Actions are pinned to full commit SHAs (tag in the comment): a moved tag must not run
+# new code in a job that holds contents: write and the OIDC token for signing.
+# Dependabot (github-actions) proposes SHA updates.
+#
 # Builds the MSI installers on GitHub and publishes them as a GitHub Release.
 #
 # Trigger: push a tag that matches the version in Directory.Build.props, e.g.
@@ -43,10 +47,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Do not leave the GITHUB_TOKEN in .git/config, where restore, build and test
+          # (NuGet packages with MSBuild targets included) could read it.
+          persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -84,7 +92,7 @@ jobs:
 
       - name: Sign in to Azure (OIDC)
         if: steps.signing.outputs.enabled == 'true'
-        uses: azure/login@v3
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -204,14 +212,14 @@ jobs:
           Get-ChildItem $kit | Format-Table Name, Length
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modernwork-elevate-msi
           path: artifacts/release/*
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           name: ModernWork Elevate ${{ env.VERSION }}
           body_path: packaging/release-notes/${{ env.VERSION }}.md

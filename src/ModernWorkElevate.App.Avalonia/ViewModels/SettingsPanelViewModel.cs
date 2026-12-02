@@ -336,8 +336,11 @@ public sealed partial class SettingsPanelViewModel : ObservableObject
     public ObservableCollection<TenantNodeViewModel> Nodes { get; } = [];
 
     /// <summary>Cloud choices for the form, in <see cref="EntraCloud"/> declaration order.</summary>
-    public IReadOnlyList<CloudOption> CloudOptions { get; } = [.. Enum.GetValues<EntraCloud>()
-        .Select(c => new CloudOption(c, EntraCloudInfo.DisplayName(c)))];
+    public IReadOnlyList<CloudOption> CloudOptions { get; } =
+    [
+        .. Enum.GetValues<EntraCloud>()
+            .Select(c => new CloudOption(c, EntraCloudInfo.DisplayName(c))),
+    ];
 
     /// <summary>
     /// Whether the form offers the way at all. Without a shipped shared client id there is

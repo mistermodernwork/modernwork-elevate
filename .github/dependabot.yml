@@ -21,6 +21,10 @@ updates:
       # move together with the target framework, not on their own.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
+      # Serilog.Extensions.* 11.x pulls Microsoft.Extensions.* 11 onto net10.0, which would mix
+      # them with the 10.x hosting packages. Move together with the target framework.
+      - dependency-name: "Serilog.Extensions.*"
+        versions: [">= 11.0.0"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

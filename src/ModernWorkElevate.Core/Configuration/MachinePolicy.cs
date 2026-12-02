@@ -127,14 +127,15 @@ public sealed record MachinePolicy
 
     /// <summary>1 → on, 0 → off; missing or unreadable → <c>null</c> (no decision).</summary>
     private static bool? TriState(IReadOnlyDictionary<string, object?> flags, string name)
-        => flags.TryGetValue(name, out var value) ? value switch
-        {
-            int i when i is 0 or 1 => i == 1,
-            long l when l is 0 or 1 => l == 1,
-            string s when s.Trim() is "0" or "1" => s.Trim() == "1",
-            _ => null,
-        }
-        : null;
+        => flags.TryGetValue(name, out var value)
+            ? value switch
+            {
+                int i when i is 0 or 1 => i == 1,
+                long l when l is 0 or 1 => l == 1,
+                string s when s.Trim() is "0" or "1" => s.Trim() == "1",
+                _ => null,
+            }
+            : null;
 
     private static bool IsOn(IReadOnlyDictionary<string, object?> flags, string name)
         => flags.TryGetValue(name, out var value) && value switch
