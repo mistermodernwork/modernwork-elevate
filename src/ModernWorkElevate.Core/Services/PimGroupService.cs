@@ -193,6 +193,129 @@ public sealed class PimGroupService : IPimGroupService
             : null;
     }
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ApprovalReviewRequest>> GetRequestsToReviewAsync(CancellationToken ct = default)
+    {
+        List<PrivilegedAccessGroupAssignmentScheduleRequest> requests;
+        try
+        {
+            requests = await ReadRequestsToReviewAsync(expandPrincipal: true, ct).ConfigureAwait(false);
+        }
+        catch (ODataError error) when (error.ResponseStatusCode is not (401 or 429 or 502 or 503 or 504))
+        {
+            // Without the expansion the requester is shown by object id; the list itself matters more.
+            _logger.LogDebug(
+                "Graph refused $expand=principal on the group approver list ({Code}, HTTP {Status}); retrying without.",
+                error.Error?.Code,
+                error.ResponseStatusCode);
+            requests = await ReadRequestsToReviewAsync(expandPrincipal: false, ct).ConfigureAwait(false);
+        }
+
+        // Extend and renew requests cannot be answered through the API; those stay in the portal.
+        requests = requests
+            .Where(request => request.Action == ScheduleRequestActions.SelfActivate)
+            .ToList();
+        if (requests.Count == 0)
+        {
+            return [];
+        }
+
+        var groups = await _groupResolver
+            .ResolveAsync(requests.Select(request => request.GroupId ?? string.Empty), ct)
+            .ConfigureAwait(false);
+
+        return requests
+            .Select(request => ToReviewRequest(request, groups))
+            .Where(request => request.ApprovalId.Length > 0)
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<ApprovalReviewResult> ReviewAsync(
+        ApprovalReviewRequest request,
+        ApprovalDecision decision,
+        string justification,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(justification);
+        if (request.Kind is not (PimResourceKind.GroupMembership or PimResourceKind.GroupOwnership))
+        {
+            throw new ArgumentException("Expected a group-access request.", nameof(request));
+        }
+
+        // The id goes into a URL path: only a GUID gets there.
+        if (!Guid.TryParse(request.ApprovalId, out var approvalId))
+        {
+            return ApprovalReviewResult.Failed(new UserFacingError(ErrorSeverity.Fatal, "This request has no approval that can be answered here.", null));
+        }
+
+        try
+        {
+            var approval = _graph.IdentityGovernance.PrivilegedAccess.Group.AssignmentApprovals[approvalId.ToString()];
+            var stages = await approval.Stages.GetAsync(cancellationToken: ct).ConfigureAwait(false);
+            var stage = ApprovalStepInfo.OpenForMe((stages?.Value ?? []).Select(ToStepInfo));
+            if (stage is null || !Guid.TryParse(stage.Id, out var stageId))
+            {
+                return ApprovalReviewResult.Decided;
+            }
+
+            await approval.Stages[stageId.ToString()]
+                .PatchAsync(
+                    new ApprovalStage
+                    {
+                        ReviewResult = decision == ApprovalDecision.Approve ? "Approve" : "Deny",
+                        Justification = justification,
+                    },
+                    cancellationToken: ct)
+                .ConfigureAwait(false);
+
+            _logger.LogInformation(
+                "Approval decision {Decision} recorded for group request {RequestId}",
+                decision,
+                request.RequestId);
+            return ApprovalReviewResult.Success;
+        }
+        catch (ODataError error) when (error.ResponseStatusCode == 409)
+        {
+            return ApprovalReviewResult.Decided;
+        }
+        catch (ODataError error)
+        {
+            _logger.LogWarning(
+                "Approval decision for group request {RequestId} failed: {Code} (HTTP {Status}). {GraphMessage}",
+                request.RequestId,
+                error.Error?.Code,
+                error.ResponseStatusCode,
+                LogRedaction.Redact(error.Error?.Message));
+            return ApprovalReviewResult.Failed(PimErrorMapper.Map(error));
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> GetReviewerNameAsync(string approvalId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(approvalId, out var id))
+        {
+            return null;
+        }
+
+        try
+        {
+            var stages = await _graph.IdentityGovernance.PrivilegedAccess.Group.AssignmentApprovals[id.ToString()].Stages
+                .GetAsync(cancellationToken: ct)
+                .ConfigureAwait(false);
+            return ApprovalStepInfo.LatestReviewer((stages?.Value ?? []).Select(ToStepInfo));
+        }
+        catch (ODataError error)
+        {
+            // A requester is not always allowed to read the approval; the notification then
+            // simply says "approved".
+            _logger.LogDebug("Reviewer of group approval {ApprovalId} not readable: HTTP {Status}", id, error.ResponseStatusCode);
+            return null;
+        }
+    }
+
     private static PendingApprovalRequest ToPendingApproval(
         PrivilegedAccessGroupAssignmentScheduleRequest request,
         IReadOnlyDictionary<string, GroupInfo> groups)
@@ -205,8 +328,44 @@ public sealed class PimGroupService : IPimGroupService
             ScopeId: groupId,
             RequestId: request.Id ?? string.Empty,
             RequestedAt: request.CreatedDateTime,
+            RequestedDuration: request.ScheduleInfo?.Expiration?.Duration,
+            ApprovalId: request.ApprovalId ?? request.Id);
+    }
+
+    private static ApprovalReviewRequest ToReviewRequest(
+        PrivilegedAccessGroupAssignmentScheduleRequest request,
+        IReadOnlyDictionary<string, GroupInfo> groups)
+    {
+        var groupId = request.GroupId ?? string.Empty;
+        return new ApprovalReviewRequest(
+            Kind: ToKind(request.AccessId),
+            RequestId: request.Id ?? string.Empty,
+            ApprovalId: request.ApprovalId ?? request.Id ?? string.Empty,
+            DisplayName: groups.GetValueOrDefault(groupId)?.DisplayName ?? FallbackName(groupId),
+            ResourceId: groupId,
+            ScopeId: groupId,
+            ScopeLabel: null,
+            RequesterId: request.PrincipalId ?? string.Empty,
+            RequesterName: request.Principal switch
+            {
+                User user => user.DisplayName,
+                Group group => group.DisplayName,
+                { } other => other.AdditionalData?.TryGetValue("displayName", out var name) == true ? name?.ToString() : null,
+                null => null,
+            },
+            Justification: request.Justification,
+            TicketNumber: null,
+            RequestedAt: request.CreatedDateTime,
             RequestedDuration: request.ScheduleInfo?.Expiration?.Duration);
     }
+
+    private static ApprovalStepInfo ToStepInfo(ApprovalStage stage) => new(
+        Id: stage.Id ?? string.Empty,
+        AssignedToMe: stage.AssignedToMe == true,
+        Status: stage.Status,
+        ReviewResult: stage.ReviewResult,
+        ReviewerName: stage.ReviewedBy?.DisplayName,
+        ReviewedAt: stage.ReviewedDateTime);
 
     private static PimResourceKind ToKind(PrivilegedAccessGroupRelationships? accessId) =>
         accessId == PrivilegedAccessGroupRelationships.Owner
@@ -338,5 +497,23 @@ public sealed class PimGroupService : IPimGroupService
             StartDateTime: startDateTime,
             EndDateTime: startDateTime + request.Duration,
             Error: null);
+    }
+
+    private async Task<List<PrivilegedAccessGroupAssignmentScheduleRequest>> ReadRequestsToReviewAsync(
+        bool expandPrincipal,
+        CancellationToken ct)
+    {
+        var response = await _graph.IdentityGovernance.PrivilegedAccess.Group.AssignmentScheduleRequests
+            .FilterByCurrentUserWithOn("approver")
+            .GetAsFilterByCurrentUserWithOnGetResponseAsync(
+                requestConfiguration =>
+                {
+                    requestConfiguration.QueryParameters.Filter = "status eq 'PendingApproval'";
+                    requestConfiguration.QueryParameters.Expand = expandPrincipal ? ["principal"] : null;
+                },
+                ct)
+            .ConfigureAwait(false);
+
+        return response?.Value ?? [];
     }
 }

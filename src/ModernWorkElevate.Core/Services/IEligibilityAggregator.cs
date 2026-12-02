@@ -101,4 +101,30 @@ public interface IEligibilityAggregator
     /// moments when a failure an hour ago says nothing about the next attempt.
     /// </summary>
     void ForgetAllAzureBackoffs();
+
+    /// <summary>
+    /// Lists, per account, the requests of other people that wait for the account's
+    /// approval — on all three surfaces, each read on its own. Never prompts for sign-in.
+    /// </summary>
+    Task<IReadOnlyDictionary<SignedInAccount, ApprovalReviewFetchResult>> GetAggregatedRequestsToReviewAsync(
+        IEnumerable<SignedInAccount> accounts, CancellationToken ct = default);
+
+    /// <summary>
+    /// Approves or denies <paramref name="request"/> as <paramref name="account"/>. A click
+    /// by the user: a sign-in or step-up window may open. Failures come back as a result,
+    /// never as an exception.
+    /// </summary>
+    Task<ApprovalReviewResult> ReviewAsync(
+        SignedInAccount account,
+        ApprovalReviewRequest request,
+        ApprovalDecision decision,
+        string justification,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Best effort: who decided <paramref name="approvalId"/>, for the requester's
+    /// notification. <c>null</c> on any failure; never prompts.
+    /// </summary>
+    Task<string?> GetReviewerNameAsync(
+        SignedInAccount account, PimResourceKind kind, string approvalId, CancellationToken ct = default);
 }
