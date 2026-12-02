@@ -26,7 +26,7 @@ public sealed class TenantInfoService : ITenantInfoService
         var graph = _factory.CreateFor(account);
         try
         {
-            var response = await graph.Organization.GetAsync(cancellationToken: ct);
+            var response = await graph.Organization.GetAsync(cancellationToken: ct).ConfigureAwait(false);
             return response?.Value?.FirstOrDefault()?.DisplayName;
         }
         catch (ODataError)

@@ -16,7 +16,8 @@ rules, central configuration through policy, upgrades and removal.
 | App Registration | One registration your organization owns, consented in every tenant — see section 2. |
 | Network | Microsoft Entra sign-in endpoints (`login.microsoftonline.com`, `login.microsoft.com`, `device.login.microsoftonline.com`, the `aadcdn` CDNs), `graph.microsoft.com`, `management.azure.com`. Exclude `device.login.microsoftonline.com` from TLS inspection — it carries device authentication for the Primary Refresh Token. The app's **Settings → Diagnostics → Network check** tests all of them. |
 
-The app makes **no** connection to GitHub or any other third party.
+The app makes no connection to any other third party. The one exception is the optional check for
+new versions (`api.github.com`), off by default and controlled by the `UpdateCheck` policy (section 6).
 
 ## 2. App Registration (once per organization)
 

@@ -100,8 +100,8 @@ Einstellungen.
 
 Ganz unten steht die Version, die du benutzt — gib sie an, wenn du ein Problem meldest. Ein Klick
 darauf öffnet ihre Release Notes; **mistermodernwork** und das GitHub-Symbol daneben öffnen das
-Profil des Autors und die Projektseite. Die App öffnet diese Seiten nur auf Klick; sie verbindet
-sich nie selbst mit GitHub.
+Profil des Autors und die Projektseite. Die App öffnet diese Seiten nur auf Klick; von sich aus verbindet
+sie sich nur mit GitHub, wenn du die Suche nach neuen Versionen einschaltest (siehe [Updates](#updates)).
 
 ## Eine Rolle aktivieren
 
