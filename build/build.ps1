@@ -41,7 +41,12 @@ param(
 
     # Eigene Paketquelle(n) statt nuget.org, z. B. ein internes Artifactory/ProGet/Azure-Artifacts-Feed
     # (Spiegel von nuget.org). Ohne Angabe gelten die Quellen aus NuGet.Config.
-    [string[]] $NuGetSource
+    [string[]] $NuGetSource,
+
+    # Nimmt für den MSI-Build die OSMF-EULA von WiX v7 an (https://wixtoolset.org/osmf/). Gebühr nur
+    # bei Umsatz aus der WiX-Nutzung und Jahresumsatz ab 10.000 US-$. Bewusst ein Schalter: Wer das MSI
+    # baut, nimmt die Bedingungen selbst an; ohne ihn bricht WiX mit WIX7015 ab.
+    [switch] $AcceptWixEula
 )
 
 $ErrorActionPreference = 'Stop'
@@ -179,7 +184,10 @@ try {
         # ("Could not copy … arm64.msi because it was not found"). Das MSI selbst liegt in artifacts\msi.
         Remove-Item (Join-Path $root 'packaging\msi\obj'), (Join-Path $root 'packaging\msi\bin') -Recurse -Force -ErrorAction SilentlyContinue
 
-        Invoke-Dotnet build packaging\msi\ModernWorkElevate.Installer.wixproj -c Release @sourceArgs `
+        $eulaArgs = @()
+        if ($AcceptWixEula) { $eulaArgs = @('-p:AcceptEula=wix7') }
+
+        Invoke-Dotnet build packaging\msi\ModernWorkElevate.Installer.wixproj -c Release @sourceArgs @eulaArgs `
             "-p:ProductVersion=$version" "-p:PublishDir=$publishDir" "-p:InstallerPlatform=$platform" "-p:OutputPath=$msiDir"
 
         $msi = Join-Path $msiDir "ModernWorkElevate-$version-$platform.msi"

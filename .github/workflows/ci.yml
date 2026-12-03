@@ -54,9 +54,11 @@ jobs:
         shell: pwsh
         run: ./build/check-coverage.ps1 -MinimumLineRate 0.70
 
+      # AcceptWixEula: the maintainer accepts WiX v7's OSMF EULA for this free project (no fee below
+      # US$10,000 revenue from WiX use; https://wixtoolset.org/osmf/).
       - name: Build MSI (unsigned)
         shell: pwsh
-        run: ./build/build.ps1 -SkipTests
+        run: ./build/build.ps1 -SkipTests -AcceptWixEula
 
       - name: Upload coverage report
         if: always()

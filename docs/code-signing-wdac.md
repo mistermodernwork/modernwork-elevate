@@ -5,7 +5,7 @@
 ## Signing
 
 ```powershell
-pwsh -NoProfile -File .\build\build.ps1 -CertificateThumbprint <SHA1> [-SignUnsignedDependencies]
+pwsh -NoProfile -File .\build\build.ps1 -CertificateThumbprint <SHA1> -AcceptWixEula [-SignUnsignedDependencies]
 ```
 
 - Signs `ModernWorkElevate.exe`, `ModernWorkElevate.dll`, `ModernWorkElevate.Core.dll` and the MSI
@@ -60,7 +60,7 @@ publisher of every file. Signing locally with the same profile works after `az l
 needs the same role):
 
 ```powershell
-.\build\build.ps1 -ArtifactSigningMetadata .\metadata.json -ArtifactSigningDlib <path>\bin\x64\Azure.CodeSigning.Dlib.dll -SignUnsignedDependencies
+.\build\build.ps1 -ArtifactSigningMetadata .\metadata.json -ArtifactSigningDlib <path>\bin\x64\Azure.CodeSigning.Dlib.dll -SignUnsignedDependencies -AcceptWixEula
 ```
 
 `metadata.json` holds `Endpoint`, `CodeSigningAccountName` and `CertificateProfileName`; the dlib comes
