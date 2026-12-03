@@ -3,6 +3,16 @@
 All notable changes to ModernWork Elevate. Versions follow [semantic versioning](https://semver.org). Each
 entry also ships inside the app as its "what's new" text (`packaging/release-notes/<version>.md`).
 
+## Unreleased
+
+Already on `master`, coming with the next version. Not released yet: the newest installer is on the
+[Releases](https://github.com/mistermodernwork/modernwork-elevate/releases) page.
+
+- Approvals: opening the window reloads the lists when they are more than 15 seconds old, so a
+  request waiting for you shows up right away instead of after the next minute-long refresh.
+- Notifications: clicking any notification from the app opens its window — "Approval needed" now
+  takes you straight to the request. If the app is not running, the click starts it.
+
 ## 1.5.2
 
 Maintenance release for the installer; no change in the app, features, permissions, settings or

@@ -248,7 +248,8 @@ SDK v6 · Azure Resource Manager REST · Serilog · xUnit + Moq · WiX v7.
 ## Contributing and license
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in
-[CHANGELOG.md](CHANGELOG.md). Released under the [MIT License](LICENSE).
+[CHANGELOG.md](CHANGELOG.md); what is coming next is under
+[Unreleased](CHANGELOG.md#unreleased) at its top. Released under the [MIT License](LICENSE).
 
 Microsoft, Entra, Azure, Intune and Windows are trademarks of the Microsoft group of companies.
 ModernWork Elevate is an independent project and not affiliated with or endorsed by Microsoft.
