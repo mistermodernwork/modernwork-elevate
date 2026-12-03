@@ -32,7 +32,10 @@
 
   <!--
     Microsoft.Toolkit.Uwp.Notifications 7.1.3 pulls System.Drawing.Common 4.7.0
-    (CVE-2021-24112 / GHSA-rxg9-xrhp-64gj, NuGet audit NU1904). 4.7.2 is the fixed 4.x release.
+    (CVE-2021-24112 / GHSA-rxg9-xrhp-64gj, NuGet audit NU1904); lifted to a current release.
+    System.Drawing.Common is not part of the shared .NET runtime this app uses (only of the
+    Windows Desktop runtime), so it always ships app-local and the major does not matter for
+    runtime servicing (unlike Microsoft.Extensions.*, see .github/dependabot.yml).
   -->
   <ItemGroup>
     <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
