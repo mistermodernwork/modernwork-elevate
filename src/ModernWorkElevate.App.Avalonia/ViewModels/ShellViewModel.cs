@@ -74,6 +74,11 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
 
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(60);
 
+    // Opening the popup reloads when the lists are older than this. Someone who opens it
+    // is looking right now — an approver waiting for a request should not sit out the rest
+    // of the minute — while a quick close-and-reopen does not cost another round of reads.
+    private static readonly TimeSpan StaleOnOpen = TimeSpan.FromSeconds(15);
+
     // While a tenant shows a load error, the list retries sooner: the usual causes —
     // no network yet after logon or wake-up, a broker still starting, a proxy that
     // blinked — clear within seconds, and a stale banner for a full minute reads
@@ -206,6 +211,10 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
     // Last surfaced "expiring" signature, so ExpiringChanged only fires when the
     // tray-visible state actually changes instead of on every 1s tick.
     private string _lastExpiringSignature = string.Empty;
+
+    // When the last refresh finished without throwing; decides whether opening the popup
+    // reloads. MinValue until the first one, so the first open after a failure reloads too.
+    private DateTimeOffset _lastRefreshCompleted = DateTimeOffset.MinValue;
 
     [ObservableProperty]
     private bool _isSignedIn;
@@ -493,6 +502,22 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
         }
 
         _countdownTimer.Start();
+    }
+
+    /// <summary>
+    /// Called when the popup opens: reloads if the lists are older than
+    /// <see cref="StaleOnOpen"/>, so requests to approve, pending approvals and active
+    /// roles are current the moment the user looks, not up to a minute later.
+    /// </summary>
+    public async Task RefreshIfStaleAsync()
+    {
+        if (DateTimeOffset.UtcNow - _lastRefreshCompleted < StaleOnOpen)
+        {
+            return;
+        }
+
+        // RefreshAsync itself skips when no account is enrolled or a refresh is running.
+        await RefreshAsync();
     }
 
     /// <summary>
@@ -798,6 +823,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAccountsHost
                 || eligibilityTask.Result.Values.Any(r => r.LoadError is not null);
             _refreshTimer.Interval = anyLoadError ? RetryAfterErrorInterval : RefreshInterval;
             _refreshTimer.Start();
+            _lastRefreshCompleted = DateTimeOffset.UtcNow;
 
             // Background-warm the per-eligibility policy cache so the first
             // click on a role doesn't sit on a 1-3s Graph round-trip. The

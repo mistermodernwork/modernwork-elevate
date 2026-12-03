@@ -185,7 +185,10 @@ sieht sie. Die Entscheidung landet in Microsoft PIM genau wie im Portal, die Zei
 War ein anderer Genehmiger schneller, sagt die App das, und die Zeile verschwindet ebenfalls.
 
 Eine neue Anfrage wird einmal per Benachrichtigung angekündigt („Approval needed — … asks for …“),
-mehrere gleichzeitig als Anzahl. Die Liste aktualisiert sich jede Minute.
+mehrere gleichzeitig als Anzahl; ein Klick auf die Benachrichtigung öffnet das Fenster. Die Liste
+aktualisiert sich jede Minute und zusätzlich beim Öffnen
+des Fensters (wenn die letzte Aktualisierung älter als 15 Sekunden ist). Eine ganz neue Anfrage
+kann ein paar Sekunden brauchen, bis Microsoft sie auflistet.
 
 Nicht hier: Verlängern oder Erneuern einer Zuweisung. Microsoft lässt Apps diese Anfragen nicht
 beantworten, sie bleiben im Portal. Die Begründung der anfragenden Person siehst du, ins Log der App

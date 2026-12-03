@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Toolkit.Uwp.Notifications;
 using ModernWorkElevate.AppAvalonia.Services;
 using ModernWorkElevate.AppAvalonia.Tray;
 using ModernWorkElevate.AppAvalonia.ViewModels;
@@ -150,6 +151,12 @@ public partial class App : Application
 
         // Surface the popup when a second launch signals us (single-instance).
         StartSingleInstanceListener();
+
+        // A click on one of our notifications opens the popup — "Approval needed" says
+        // "Open ModernWork Elevate", so the click should do exactly that. Windows delivers
+        // it on a background thread, also when the click relaunched the app. Show() also
+        // reloads lists older than 15 s, so a fresh request to approve is there.
+        ToastNotificationManagerCompat.OnActivated += _ => Dispatcher.UIThread.Post(() => _popupController?.Show());
 
         // Resolve the expiry-alert controller so it subscribes to the shell's
         // IsExpiryAlertVisible before the countdown timer starts ticking. It owns
