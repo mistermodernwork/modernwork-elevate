@@ -3,6 +3,18 @@
 All notable changes to ModernWork Elevate. Versions follow [semantic versioning](https://semver.org). Each
 entry also ships inside the app as its "what's new" text (`packaging/release-notes/<version>.md`).
 
+## 1.5.1
+
+Maintenance release; no change in features, permissions, settings or network destinations.
+
+- Dependencies: Microsoft.Graph 5.105.0 → 6.12.0 (Microsoft.Graph.Core 4.0.1) with Kiota 1.22.2 →
+  2.2.0; activation request bodies are byte-identical to 1.5.0. MSAL.NET (Client, Broker,
+  Extensions.Msal) 4.92.0 → 4.93.0. Avalonia 12.1.6 → 12.2.1. Serilog.Extensions.Hosting 8.0.0 →
+  10.0.0. Microsoft.Extensions.* stay on 10.0.x: the 11.x packages would ship their own
+  `System.Text.Json` and three other runtime assemblies, which .NET 10 runtime security patches would
+  then no longer reach.
+- Build: the test platform (Microsoft.Testing.Platform 2.5.2, deprecated on NuGet) is pinned to
+  2.5.3; CI and release builds opt out of .NET CLI and test-platform telemetry.
 ## 1.5.0
 
 - **Approve requests in the app.** Approvers get a **Requests to approve** section at the top of the
