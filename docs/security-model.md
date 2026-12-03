@@ -47,7 +47,7 @@ for accounts added by older builds. Nothing — no file, policy or registry valu
 
 ### 4. Per-machine MSI, no self-update
 
-The WiX v5 MSI installs to `C:\Program Files\ModernWork Elevate`, supports silent install and in-place major
+The WiX v7 MSI installs to `C:\Program Files\ModernWork Elevate`, supports silent install and in-place major
 upgrades, blocks downgrades and closes running instances. Updates come from the organization's
 software distribution; the app never downloads or installs an update. The optional check for new
 versions (off by default) only reads the latest release from GitHub and links to its page.
