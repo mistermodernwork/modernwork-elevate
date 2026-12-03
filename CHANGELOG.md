@@ -3,6 +3,19 @@
 All notable changes to ModernWork Elevate. Versions follow [semantic versioning](https://semver.org). Each
 entry also ships inside the app as its "what's new" text (`packaging/release-notes/<version>.md`).
 
+## 1.5.2
+
+Maintenance release for the installer; no change in the app, features, permissions, settings or
+network destinations.
+
+- Installer: WiX Toolset 5.0.2 → 7.0.1 (WixToolset.Sdk, WixToolset.Util.wixext). WiX v5 has had no
+  community security fixes since 2026-02-05, and the Util custom action that closes a running app
+  during upgrades runs inside the MSI. Every MSI table is identical to the WiX v5 build apart from the
+  per-build `ProductCode`.
+- Build: WiX v7 requires accepting its Open Source Maintenance Fee EULA. `build.ps1 -AcceptWixEula`
+  does that; without it the MSI step stops with `WIX7015`. The EULA asks a fee only of users with
+  revenue from WiX use and an annual gross revenue of US$10,000 or more. Organizations that build their
+  own MSI check the terms for themselves (`docs/deployment.md`).
 ## 1.5.1
 
 Maintenance release; no change in features, permissions, settings or network destinations.
