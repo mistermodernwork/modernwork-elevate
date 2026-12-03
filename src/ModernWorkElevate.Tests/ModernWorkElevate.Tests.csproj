@@ -20,6 +20,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- xunit.v3 4.0.3 resolves Microsoft.Testing.Platform 2.5.2, which NuGet marks deprecated
+         ("Legacy"). Pinned to the servicing release 2.5.3; drop these pins once an xunit.v3
+         update pulls 2.5.3 or later on its own. -->
+    <PackageReference Include="Microsoft.Testing.Platform" Version="2.5.3" />
+    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.Telemetry" Version="2.5.3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport.Abstractions" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 
