@@ -14,27 +14,28 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.15" />
-    <PackageReference Include="Microsoft.Graph" Version="5.105.0" />
+    <PackageReference Include="Microsoft.Graph" Version="6.12.0" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.93.0" />
     <PackageReference Include="Microsoft.Identity.Client.Broker" Version="4.93.0" />
     <PackageReference Include="Microsoft.Identity.Client.Extensions.Msal" Version="4.93.0" />
   </ItemGroup>
 
   <!--
-    Transitive Kiota packages (via Microsoft.Graph 5.105 → Graph.Core 3.2.5, which still
-    accepts Kiota >= 1.21.1) lifted to a patched version.
-    Kiota < 1.22.0 keeps sensitive headers (Cookie, Proxy-Authorization) on cross-host redirects —
-    GHSA-7j59-v9qr-6fq9 / CVE-2026-44503, NuGet audit NU1903. All Kiota packages share one version,
-    so they are pinned together. Remove once Microsoft.Graph itself depends on >= 1.22.
+    Transitive Kiota packages (via Microsoft.Graph 6 → Graph.Core 4, which accepts Kiota >= 2.0.0),
+    pinned together to the latest stable release rather than the lowest version NuGet would
+    resolve. All Kiota packages share one version.
+    History: under Graph 5 this pin was a security fix — Kiota < 1.22.0 keeps sensitive headers
+    (Cookie, Proxy-Authorization) on cross-host redirects, GHSA-7j59-v9qr-6fq9 / CVE-2026-44503.
+    The 2.x line is not affected.
   -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.Kiota.Abstractions" Version="1.22.2" />
-    <PackageReference Include="Microsoft.Kiota.Authentication.Azure" Version="1.22.2" />
-    <PackageReference Include="Microsoft.Kiota.Http.HttpClientLibrary" Version="1.22.2" />
-    <PackageReference Include="Microsoft.Kiota.Serialization.Form" Version="1.22.2" />
-    <PackageReference Include="Microsoft.Kiota.Serialization.Json" Version="1.22.2" />
-    <PackageReference Include="Microsoft.Kiota.Serialization.Multipart" Version="1.22.2" />
-    <PackageReference Include="Microsoft.Kiota.Serialization.Text" Version="1.22.2" />
+    <PackageReference Include="Microsoft.Kiota.Abstractions" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Authentication.Azure" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Http.HttpClientLibrary" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Form" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Json" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Multipart" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Text" Version="2.2.0" />
   </ItemGroup>
 
   <!--

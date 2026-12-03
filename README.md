@@ -241,7 +241,7 @@ docs/                              Guides, ADRs, images
 ```
 
 Stack: .NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · MSAL.NET + Windows broker · Microsoft Graph
-SDK v5 · Azure Resource Manager REST · Serilog · xUnit + Moq · WiX v5.
+SDK v6 · Azure Resource Manager REST · Serilog · xUnit + Moq · WiX v5.
 
 </details>
 
