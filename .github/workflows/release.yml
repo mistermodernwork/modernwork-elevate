@@ -37,6 +37,10 @@ env:
   # Pinned and verified (NuGet repository + author signature) before use.
   ARTIFACT_SIGNING_CLIENT_VERSION: '1.0.151'
   WINDOWS_SDK_BUILDTOOLS_VERSION: '10.0.28000.2957'
+  # No usage data from the build tools: the .NET CLI and Microsoft.Testing.Platform (the test
+  # runner) both send telemetry unless told not to (GDPR by default, CLAUDE.md).
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
 
 jobs:
   build:

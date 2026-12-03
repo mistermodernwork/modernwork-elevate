@@ -13,6 +13,12 @@ on:
 permissions:
   contents: read
 
+# No usage data from the build tools: the .NET CLI and Microsoft.Testing.Platform (the test
+# runner) both send telemetry unless told not to (GDPR by default, CLAUDE.md).
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
+
 jobs:
   build-test:
     runs-on: windows-latest
