@@ -3,7 +3,7 @@
 ## Signieren
 
 ```powershell
-.\build\build.ps1 -CertificateThumbprint <SHA1> [-SignUnsignedDependencies]
+.\build\build.ps1 -CertificateThumbprint <SHA1> -AcceptWixEula [-SignUnsignedDependencies]
 ```
 
 - Signiert `ModernWorkElevate.exe`, `ModernWorkElevate.Core.dll` und das MSI (SHA-256,
@@ -56,7 +56,7 @@ zeigt für jede Datei den Herausgeber. Lokal mit demselben Profil signieren geht
 (das eigene Konto braucht dieselbe Rolle):
 
 ```powershell
-.\build\build.ps1 -ArtifactSigningMetadata .\metadata.json -ArtifactSigningDlib <pfad>\bin\x64\Azure.CodeSigning.Dlib.dll -SignUnsignedDependencies
+.\build\build.ps1 -ArtifactSigningMetadata .\metadata.json -ArtifactSigningDlib <pfad>\bin\x64\Azure.CodeSigning.Dlib.dll -SignUnsignedDependencies -AcceptWixEula
 ```
 
 `metadata.json` enthält `Endpoint`, `CodeSigningAccountName` und `CertificateProfileName`; die dlib

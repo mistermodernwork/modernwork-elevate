@@ -50,7 +50,7 @@ sign-in frequency "every time" ([fresh-sign-in.md](fresh-sign-in.md)).
 On a Windows build machine with the .NET SDK 10 and access to a NuGet feed:
 
 ```powershell
-pwsh -NoProfile -File .\build\build.ps1 -CertificateThumbprint <SHA1> -SignUnsignedDependencies
+pwsh -NoProfile -File .\build\build.ps1 -CertificateThumbprint <SHA1> -SignUnsignedDependencies -AcceptWixEula
 ```
 
 | Parameter | Purpose |
@@ -60,6 +60,7 @@ pwsh -NoProfile -File .\build\build.ps1 -CertificateThumbprint <SHA1> -SignUnsig
 | `-SignUnsignedDependencies` | Also signs third-party binaries without a valid signature (Avalonia, Serilog, …) — recommended for WDAC/AppLocker. |
 | `-TimestampUrl` | RFC 3161 timestamp service (default DigiCert). Use an internal one if a proxy blocks it. |
 | `-NuGetSource` | Internal NuGet feed instead of nuget.org (for networks without direct access). |
+| `-AcceptWixEula` | Accepts the [Open Source Maintenance Fee EULA](https://wixtoolset.org/osmf/) of WiX v7, which builds the MSI. Without it the MSI step stops with `WIX7015`. The EULA asks for a fee only from organizations that use WiX for revenue-generating work and have an annual gross revenue of US$10,000 or more; check the terms for your organization before you pass it. |
 | `-SkipTests`, `-SkipInstaller` | Shorten the run. |
 
 Output in `artifacts\msi`:

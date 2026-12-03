@@ -32,7 +32,7 @@ dotnet test --coverlet --results-directory ./TestResults   # what CI runs; setti
 The full pipeline — tests, publish, signing, MSI, detection script — is one command:
 
 ```powershell
-pwsh -NoProfile -File .\build\build.ps1 [-CertificateThumbprint <SHA1> -SignUnsignedDependencies]
+pwsh -NoProfile -File .\build\build.ps1 -AcceptWixEula [-CertificateThumbprint <SHA1> -SignUnsignedDependencies]
 ```
 
 See [docs/deployment.md](docs/deployment.md) for every parameter.
@@ -53,7 +53,7 @@ Admin-facing files:
   needs the `Microsoft.Graph.Applications` module and reads the delegated scopes from
   `src/ModernWorkElevate.App.Avalonia/appsettings.json` rather than repeating them — when the app's
   permission surface changes, that file is the only place to edit.
-- `packaging/msi/` — the WiX v5 installer (not part of the solution; built by `build.ps1`).
+- `packaging/msi/` — the WiX v7 installer (not part of the solution; built by `build.ps1`, which needs `-AcceptWixEula` for the MSI step — see `docs/deployment.md`).
 - `packaging/policy/` — ADMX/ADML templates for the machine policy.
 - `packaging/scripts/` — detection script, user-data clean-up, example policy. They must stay
   runnable on **Windows PowerShell 5.1** (what Intune and Configuration Manager run); keep them ASCII
