@@ -1,10 +1,11 @@
-<Project Sdk="WixToolset.Sdk/5.0.2">
+<Project Sdk="WixToolset.Sdk/7.0.1">
   <!--
-    MSI für ModernWork Elevate (WiX v5, per-machine).
+    MSI für ModernWork Elevate (WiX v7, per-machine). WiX v7 baut nur nach Annahme der OSMF-EULA:
+    build.ps1 -AcceptWixEula (setzt -p:AcceptEula=wix7), siehe docs/deployment.md.
     Aufruf über build\build.ps1 – dort werden ProductVersion, PublishDir und Plattform gesetzt.
     Manuell:
       dotnet build packaging\msi\ModernWorkElevate.Installer.wixproj -c Release ^
-        -p:ProductVersion=1.2.0 -p:PublishDir=artifacts\publish\win-x64 -p:InstallerPlatform=x64
+        -p:ProductVersion=1.2.0 -p:PublishDir=artifacts\publish\win-x64 -p:InstallerPlatform=x64 -p:AcceptEula=wix7
     Nicht Teil der .slnx: das WiX-SDK baut nur unter Windows, Core und Tests sollen auch unter Linux bauen.
   -->
   <PropertyGroup>
@@ -24,6 +25,6 @@
     <SuppressIces>ICE38;ICE43;ICE57</SuppressIces>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="7.0.1" />
   </ItemGroup>
 </Project>

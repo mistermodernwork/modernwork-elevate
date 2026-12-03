@@ -58,7 +58,7 @@ Benutzerdaten bleiben stehen. Entfernen:
 | Intune (Win32-App) | MSI-Produktcode, **oder** Registry `HKLM\SOFTWARE\ModernWorkElevate`, Wert `Version`, Typ Version, *größer oder gleich* der ausgerollten Version, **oder** Skript `Detect-ModernWorkElevate.ps1` |
 | SCCM | Windows Installer-Produktcode, **oder** Skript `Detect-ModernWorkElevate.ps1` (PowerShell) |
 
-`build\build.ps1` legt das Erkennungsskript mit der passenden Version neben das MSI.
+`build\build.ps1` legt das Erkennungsskript mit der passenden Version neben das MSI. Für den MSI-Schritt braucht es `-AcceptWixEula`: Damit nehmen Sie die [Open-Source-Maintenance-Fee-EULA](https://wixtoolset.org/osmf/) von WiX v7 an. Eine Gebühr verlangt sie nur von Organisationen, die WiX für umsatzbringende Tätigkeiten nutzen und mindestens 10.000 US-$ Jahresumsatz haben; prüfen Sie die Bedingungen für Ihre Organisation. Ohne den Schalter bricht der MSI-Schritt mit `WIX7015` ab.
 Intune: Installationsverhalten **System**, Gerätezuweisung; Rückgabecodes Standard (0, 1707, 3010, 1641, 1618).
 
 ## Zentrale Konfiguration (Richtlinie)

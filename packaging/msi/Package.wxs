@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  ModernWork Elevate – MSI-Definition (WiX v5), per-machine nach
+  ModernWork Elevate – MSI-Definition (WiX v7), per-machine nach
   C:\Program Files\ModernWork Elevate. Standardbenutzer haben dort nur Lese-/Ausführrechte,
   die App kann sich also weder selbst ändern noch von Malware im Benutzerkontext
   ausgetauscht werden (Voraussetzung für AppLocker/WDAC-Pfad- und Herausgeberregeln).
