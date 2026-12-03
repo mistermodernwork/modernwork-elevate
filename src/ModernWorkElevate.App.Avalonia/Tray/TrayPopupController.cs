@@ -152,6 +152,11 @@ public sealed class TrayPopupController
             PositionAtCursor();
             _window.Show();
             _window.Activate();
+
+            // After showing, not before: the popup opens at once with what it has and
+            // the lists update in place. A first open just ran InitializeAsync, so this
+            // finds the lists fresh and reads nothing.
+            await _viewModel.RefreshIfStaleAsync();
         });
     }
 

@@ -173,7 +173,9 @@ in Microsoft PIM exactly as in the portal, and the row leaves the list. If anoth
 faster, the app says so and the row leaves as well.
 
 A new request is announced once with a notification ("Approval needed — … asks for …"); several at
-once as a count. The list refreshes every minute.
+once as a count. The list refreshes every minute, and again when you open the window (if the last
+refresh is more than 15 seconds old). A brand-new request can take a few seconds before Microsoft
+lists it.
 
 Not offered here: extending or renewing an assignment. Microsoft does not let apps answer those
 requests, so they stay in the portal. The requester's reason is shown to you but never written to the
