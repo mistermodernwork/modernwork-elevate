@@ -173,7 +173,8 @@ in Microsoft PIM exactly as in the portal, and the row leaves the list. If anoth
 faster, the app says so and the row leaves as well.
 
 A new request is announced once with a notification ("Approval needed — … asks for …"); several at
-once as a count. The list refreshes every minute, and again when you open the window (if the last
+once as a count; clicking the notification opens the window. The list refreshes every minute, and
+again when you open the window (if the last
 refresh is more than 15 seconds old). A brand-new request can take a few seconds before Microsoft
 lists it.
 
