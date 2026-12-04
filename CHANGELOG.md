@@ -5,13 +5,18 @@ entry also ships inside the app as its "what's new" text (`packaging/release-not
 
 ## Unreleased
 
-Already on `master`, coming with the next version. Not released yet: the newest installer is on the
-[Releases](https://github.com/mistermodernwork/modernwork-elevate/releases) page.
+Already on `master`, coming with the next version. Nothing yet.
 
-- Approvals: opening the window reloads the lists when they are more than 15 seconds old, so a
-  request waiting for you shows up right away instead of after the next minute-long refresh.
-- Notifications: clicking any notification from the app opens its window — "Approval needed" now
-  takes you straight to the request. If the app is not running, the click starts it.
+## 1.5.3
+
+Approver improvements; no change in permissions, settings, stored data or network destinations.
+
+- Approvals: opening the popup reloads every list (requests to approve, own pending requests,
+  active and eligible roles) when the last successful refresh is more than 15 seconds old. The
+  60-second background refresh is unchanged; a faster poll was not added, to keep the load on
+  Microsoft Graph and Azure Resource Manager the same for users who approve nothing.
+- Notifications: clicking any toast from the app opens the popup, also when the click starts a
+  closed app. Before, the click only dismissed the toast.
 
 ## 1.5.2
 
